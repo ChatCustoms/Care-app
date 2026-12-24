@@ -18,6 +18,7 @@ export default function OnboardingScreen() {
   const [step, setStep] = useState<'household' | 'recipient'>('household');
 
   const [householdName, setHouseholdName] = useState('');
+  const [yourName, setYourName] = useState('');
   const [recipientName, setRecipientName] = useState('');
   const [dateOfBirth, setDateOfBirth] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -26,7 +27,7 @@ export default function OnboardingScreen() {
   const handleCreateHousehold = async () => {
     setErrorMessage(null);
     setIsSubmitting(true);
-    const { error } = await createHousehold(householdName.trim());
+    const { error } = await createHousehold(householdName.trim(), yourName.trim());
     setIsSubmitting(false);
     if (error) {
       setErrorMessage('Something went wrong creating your household. Please try again.');
@@ -71,6 +72,13 @@ export default function OnboardingScreen() {
               value={householdName}
               onChangeText={setHouseholdName}
             />
+            <TextField
+              label="Your name (optional)"
+              value={yourName}
+              onChangeText={setYourName}
+              maxLength={40}
+              autoCapitalize="words"
+            />
             {errorMessage ? (
               <ThemedText type="small" themeColor="statusCritical">
                 {errorMessage}
@@ -98,7 +106,12 @@ export default function OnboardingScreen() {
         />
 
         <CareCard>
-          <TextField label="Name" value={recipientName} onChangeText={setRecipientName} />
+          <TextField
+            label="Name"
+            value={recipientName}
+            onChangeText={setRecipientName}
+            maxLength={60}
+          />
           <TextField
             label="Date of birth (YYYY-MM-DD, optional)"
             value={dateOfBirth}

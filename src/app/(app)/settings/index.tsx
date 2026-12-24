@@ -22,6 +22,8 @@ import {
   fetchFeedPresets,
 } from '@/features/feeds/api';
 import { useHousehold } from '@/features/households/household-provider';
+import { NameForm } from '@/features/households/name-form';
+import { caregiverName } from '@/features/households/use-caregiver-name';
 import { AppearanceCard } from '@/features/theme/appearance-card';
 import { FeedUnit } from '@/types';
 
@@ -34,7 +36,10 @@ export default function SettingsScreen() {
     caregivers,
     refreshCaregivers,
     inviteCaregiver,
+    renameCareRecipient,
+    saveMyName,
   } = useHousehold();
+  const me = caregivers.find((caregiver) => caregiver.user_id === session?.user?.id);
   const [isSigningOut, setIsSigningOut] = useState(false);
 
   const [inviteEmail, setInviteEmail] = useState('');
@@ -149,11 +154,21 @@ export default function SettingsScreen() {
           {household ? (
             <CareCard icon="today" title="Household">
               <ThemedText type="default">{household.name}</ThemedText>
-              {careRecipient ? (
-                <ThemedText type="default">
-                  Caring for {careRecipient.name}
-                  {careRecipient.date_of_birth ? ` (born ${careRecipient.date_of_birth})` : ''}
+              {careRecipient?.date_of_birth ? (
+                <ThemedText type="small" themeColor="textSecondary">
+                  {careRecipient.name} was born {careRecipient.date_of_birth}
                 </ThemedText>
+              ) : null}
+              {careRecipient ? (
+                <NameForm
+                  label="Name of the person you care for"
+                  value={careRecipient.name}
+                  hint="Changes for everyone in your household."
+                  buttonTitle="Save Name"
+                  maxLength={60}
+                  isRequired
+                  onSave={renameCareRecipient}
+                />
               ) : null}
             </CareCard>
           ) : null}
@@ -161,11 +176,26 @@ export default function SettingsScreen() {
           {household ? (
             <CareCard icon="group" title="Caregivers">
               {caregivers.map((caregiver) => (
-                <ThemedText key={caregiver.user_id} type="default">
-                  {caregiver.email} · {caregiver.role}
-                  {caregiver.user_id === session?.user?.id ? ' (you)' : ''}
-                </ThemedText>
+                <View key={caregiver.user_id}>
+                  <ThemedText type="default" style={styles.caregiverName}>
+                    {caregiverName(caregiver)}
+                    {caregiver.user_id === session?.user?.id ? ' (you)' : ''}
+                  </ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {caregiver.email} · {caregiver.role}
+                  </ThemedText>
+                </View>
               ))}
+
+              <NameForm
+                label="Your name"
+                value={me?.display_name ?? ''}
+                hint="Shown to your household next to what you log, instead of your email."
+                buttonTitle="Save Your Name"
+                maxLength={40}
+                isRequired={false}
+                onSave={saveMyName}
+              />
 
               <View style={styles.addPresetForm}>
                 <TextField
@@ -288,6 +318,9 @@ const styles = StyleSheet.create({
     ...WebContentColumn,
     padding: Spacing.three,
     gap: Spacing.three,
+  },
+  caregiverName: {
+    fontWeight: 600,
   },
   presetRow: {
     flexDirection: 'row',

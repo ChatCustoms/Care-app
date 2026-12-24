@@ -191,6 +191,7 @@ export function useReconcileNotifications() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     careRecipient?.id,
+    careRecipient?.name,
     careRecipient?.feed_interval_minutes,
     latestFeed?.fed_at,
     upcomingDoseSignature,

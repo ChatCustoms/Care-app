@@ -44,3 +44,14 @@ export async function updateFeedIntervalMinutes(
 
   return { data: data ?? null, error };
 }
+
+export async function renameCareRecipient(
+  careRecipientId: string,
+  name: string
+): Promise<{ data: CareRecipient | null; error: PostgrestError | null }> {
+  const { data, error } = await supabase
+    .rpc('rename_care_recipient', { target_care_recipient_id: careRecipientId, new_name: name })
+    .single();
+
+  return { data: data ?? null, error };
+}

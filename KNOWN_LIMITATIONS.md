@@ -179,9 +179,14 @@ job to send them. That is the same server-side step described under
   instead of an overdue alert (`FEED_STALE_OVERDUE_MINUTES`). This only affects
   the Today screen: the schedule is unchanged, and the Home Screen widgets still
   say "Feed overdue".
-- Accounts have no display name, so records are credited with the part of the
-  caregiver's email before the @, or "another caregiver" when the person is not
-  in the current caregiver list.
+- Caregivers add their own name in Settings (`household_members.display_name`,
+  from `0009_names.sql`). Until they do, records are credited with the part of
+  their email before the @, or "another caregiver" when the person is not in the
+  current caregiver list.
+- A name changed on one device reaches others when the app is reopened or
+  brought back to the front, not instantly.
+- Any caregiver can rename the care recipient. Their date of birth still can't be
+  changed in the app.
 
 ---
 
