@@ -67,7 +67,7 @@ private val FEED_STATUS_LABEL = mapOf(
 private val MEDICATION_STATUS_LABEL = mapOf(
   "upcoming" to "Next dose",
   "due" to "Dose due now",
-  "missed" to "Dose missed"
+  "missed" to "Dose not recorded"
 )
 
 private fun feedColor(status: String?, theme: WidgetTheme): Color = when (status) {

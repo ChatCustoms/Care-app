@@ -173,6 +173,18 @@ job to send them. That is the same server-side step described under
 
 ---
 
+## Stale Records and Caregiver Names
+
+- A feed more than 24 hours past due is shown as "No recent feeds recorded"
+  instead of an overdue alert (`FEED_STALE_OVERDUE_MINUTES`). This only affects
+  the Today screen: the schedule is unchanged, and the Home Screen widgets still
+  say "Feed overdue".
+- Accounts have no display name, so records are credited with the part of the
+  caregiver's email before the @, or "another caregiver" when the person is not
+  in the current caregiver list.
+
+---
+
 ## Offline Support
 
 **What the limitation is:**
@@ -258,6 +270,13 @@ built now rather than deferred.
   cron. This is the same architecture and the same caveat as feed-overdue
   detection (see "Notification Synchronization" above), extended to
   medications.
+- **"Not recorded" is not "missed".** Nothing in the database says a dose was
+  missed. When no one logs a dose within 30 minutes of its time, screens and
+  widgets say "not recorded", because it may have been given without being
+  logged. (The code and widget payload still use the key `missed`.) Doses from
+  before a medication was added or after it was removed aren't counted.
+- The time on a dose is when it was *logged*. There is no way to enter a
+  different time for one that was given earlier.
 - Editing a medication's `schedule_times` is not versioned — Today always
   reflects the *current* schedule. If a time is removed after a dose for
   it was already logged today, that logged event stays in

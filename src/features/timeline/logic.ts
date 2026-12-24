@@ -2,6 +2,7 @@ import { Diaper } from '@/features/diapers/api';
 import { Feed } from '@/features/feeds/api';
 import { CareNote } from '@/features/careNotes/api';
 import { Medication, MedicationEvent } from '@/features/medications/api';
+import { formatDay } from '@/lib/dates/format';
 import { MedicationEventStatus } from '@/types';
 
 // 'missed' is excluded, same rationale as LoggableMedicationEventStatus in
@@ -12,7 +13,7 @@ export const MEDICATION_EVENT_STATUS_LABEL: Record<
 > = {
   given: 'Given',
   skipped: 'Skipped',
-  prn_given: 'Given (PRN)',
+  prn_given: 'Given (as needed)',
 };
 
 export type TimelineEntryType = 'feed' | 'diaper' | 'medication' | 'note';
@@ -67,21 +68,6 @@ export function buildTimeline(
   return entries.sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
 }
 
-export function formatDayLabel(date: Date, now: Date): string {
-  const startOfDay = (d: Date) => {
-    const copy = new Date(d);
-    copy.setHours(0, 0, 0, 0);
-    return copy.getTime();
-  };
-
-  const dayDiffMs = startOfDay(now) - startOfDay(date);
-  const dayDiff = Math.round(dayDiffMs / (24 * 60 * 60 * 1000));
-
-  if (dayDiff === 0) return 'Today';
-  if (dayDiff === 1) return 'Yesterday';
-  return date.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
-}
-
 export function groupEntriesByDay(
   entries: TimelineEntry[],
   now: Date
@@ -89,7 +75,7 @@ export function groupEntriesByDay(
   const groups: { label: string; entries: TimelineEntry[] }[] = [];
 
   for (const entry of entries) {
-    const label = formatDayLabel(entry.timestamp, now);
+    const label = formatDay(entry.timestamp, now);
     const lastGroup = groups[groups.length - 1];
     if (lastGroup && lastGroup.label === label) {
       lastGroup.entries.push(entry);

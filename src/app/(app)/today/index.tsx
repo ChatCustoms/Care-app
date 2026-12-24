@@ -14,16 +14,19 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/avatar';
 import { CareCard } from '@/components/care-card';
 import { Icon } from '@/components/icon';
+import { LoadError } from '@/components/load-error';
 import { PrimaryButton } from '@/components/primary-button';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing, WebContentColumn } from '@/constants/theme';
+import { Appointment, fetchUpcomingAppointmentsForReminders } from '@/features/appointments/api';
 import { useSession } from '@/features/auth/session-provider';
 import {
   CareNote,
   createCareNote,
   deleteCareNote,
+  fetchCareNotesSince,
   fetchLatestCareNote,
   updateCareNote,
 } from '@/features/careNotes/api';
@@ -36,8 +39,9 @@ import {
   fetchFeedPresets,
   fetchLatestFeed,
 } from '@/features/feeds/api';
-import { calculateNextFeed, getFeedStatus } from '@/features/feeds/logic';
+import { calculateNextFeed, getFeedStatus, isFeedRecordStale } from '@/features/feeds/logic';
 import { useHousehold } from '@/features/households/household-provider';
+import { useRecordedBy } from '@/features/households/use-caregiver-name';
 import {
   fetchActiveMedications,
   fetchMedicationEventsSince,
@@ -45,9 +49,9 @@ import {
   Medication,
   MedicationEvent,
 } from '@/features/medications/api';
-import { computeTodaysDoseSlots, DoseSlotStatus } from '@/features/medications/logic';
+import { computeTodaysDoseSlots, DoseSlot, DoseSlotStatus } from '@/features/medications/logic';
 import { useTheme } from '@/hooks/use-theme';
-import { formatDuration } from '@/lib/dates/format';
+import { formatDayAndTime, formatDuration, formatTime, formatTimeAgo } from '@/lib/dates/format';
 import { supabase } from '@/lib/supabase/client';
 import { DiaperType, FeedStatus, FeedUnit } from '@/types';
 
@@ -55,21 +59,32 @@ const DIAPER_TYPES: DiaperType[] = ['wet', 'dirty', 'both', 'dry'];
 
 const STATUS_LABEL: Record<FeedStatus, string> = {
   upcoming: 'Next feed in',
-  due_soon: 'Due soon, in',
-  due: 'Due now',
-  overdue: 'Overdue by',
+  due_soon: 'Feed due soon, in',
+  due: 'Feed due now',
+  overdue: 'Feed overdue by',
 };
 
 const DOSE_STATUS_LABEL: Partial<Record<DoseSlotStatus, string>> = {
   upcoming: 'Upcoming',
   due: 'Due now',
-  missed: 'Missed',
+  missed: 'Not recorded',
 };
 
-function startOfToday(): Date {
-  const midnight = new Date();
-  midnight.setHours(0, 0, 0, 0);
-  return midnight;
+const DAY_MS = 24 * 60 * 60_000;
+// How far back an important note, and ahead an appointment, is still worth
+// surfacing to whoever is taking over.
+const IMPORTANT_NOTE_DAYS = 3;
+const APPOINTMENT_LOOKAHEAD_DAYS = 7;
+const MAX_IMPORTANT_NOTES = 3;
+
+// Everything still needing someone's attention, plus the next dose coming up.
+// A single "next" dose isn't enough: an unrecorded morning dose would hide a
+// later one that is due now.
+function openDoseSlots(slots: DoseSlot<MedicationEvent>[]): DoseSlot<MedicationEvent>[] {
+  const nextUpcoming = slots.find((slot) => slot.status === 'upcoming');
+  return slots.filter(
+    (slot) => slot.status === 'due' || slot.status === 'missed' || slot === nextUpcoming
+  );
 }
 
 function getGreeting(now: Date): string {
@@ -83,13 +98,19 @@ export default function TodayScreen() {
   const theme = useTheme();
   const { session } = useSession();
   const { careRecipient } = useHousehold();
+  const recordedBy = useRecordedBy();
   const [latestFeed, setLatestFeed] = useState<Feed | null>(null);
   const [presets, setPresets] = useState<FeedPreset[]>([]);
   const [latestDiaper, setLatestDiaper] = useState<Diaper | null>(null);
   const [medications, setMedications] = useState<Medication[]>([]);
   const [medicationEvents, setMedicationEvents] = useState<MedicationEvent[]>([]);
   const [latestNote, setLatestNote] = useState<CareNote | null>(null);
+  const [importantNotes, setImportantNotes] = useState<CareNote[]>([]);
+  const [nextAppointment, setNextAppointment] = useState<Appointment | null>(null);
+  // Only until the first load: later refreshes keep the current data on
+  // screen instead of blanking it.
   const [isLoading, setIsLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [loggingPresetId, setLoggingPresetId] = useState<string | null>(null);
   const [loggingDiaperType, setLoggingDiaperType] = useState<DiaperType | null>(null);
   const [loggingDoseKey, setLoggingDoseKey] = useState<string | null>(null);
@@ -110,26 +131,57 @@ export default function TodayScreen() {
 
   const refetch = useCallback(async () => {
     if (!careRecipient) return;
-    setIsLoading(true);
-    const [fetchedFeed, fetchedPresets, fetchedDiaper, fetchedMedications, fetchedNote] =
-      await Promise.all([
+    const fetchedAt = new Date();
+    try {
+      const [
+        fetchedFeed,
+        fetchedPresets,
+        fetchedDiaper,
+        fetchedMedications,
+        fetchedNote,
+        recentNotes,
+        appointments,
+      ] = await Promise.all([
         fetchLatestFeed(careRecipient.id),
         fetchFeedPresets(careRecipient.id),
         fetchLatestDiaper(careRecipient.id),
         fetchActiveMedications(careRecipient.id),
         fetchLatestCareNote(careRecipient.id),
+        fetchCareNotesSince(
+          careRecipient.id,
+          new Date(fetchedAt.getTime() - IMPORTANT_NOTE_DAYS * DAY_MS)
+        ),
+        fetchUpcomingAppointmentsForReminders(careRecipient.id, fetchedAt),
       ]);
-    const fetchedEvents = await fetchMedicationEventsSince(
-      fetchedMedications.map((medication) => medication.id),
-      startOfToday()
-    );
-    setLatestFeed(fetchedFeed);
-    setPresets(fetchedPresets);
-    setLatestDiaper(fetchedDiaper);
-    setMedications(fetchedMedications);
-    setMedicationEvents(fetchedEvents);
-    setLatestNote(fetchedNote);
-    setIsLoading(false);
+      // A full 24 hours rather than since midnight, so an as-needed dose given
+      // late last night still shows in the early morning.
+      const fetchedEvents = await fetchMedicationEventsSince(
+        fetchedMedications.map((medication) => medication.id),
+        new Date(fetchedAt.getTime() - DAY_MS)
+      );
+      setLatestFeed(fetchedFeed);
+      setPresets(fetchedPresets);
+      setLatestDiaper(fetchedDiaper);
+      setMedications(fetchedMedications);
+      setMedicationEvents(fetchedEvents);
+      setLatestNote(fetchedNote);
+      setImportantNotes(recentNotes.filter((note) => note.is_notable));
+      setNextAppointment(
+        appointments.reduce<Appointment | null>(
+          (soonest, appointment) =>
+            !soonest || new Date(appointment.scheduled_at) < new Date(soonest.scheduled_at)
+              ? appointment
+              : soonest,
+          null
+        )
+      );
+      setNow(new Date());
+      setLoadFailed(false);
+      setIsLoading(false);
+    } catch (error) {
+      console.warn('Failed to load Today', error);
+      setLoadFailed(true);
+    }
   }, [careRecipient]);
 
   useFocusEffect(
@@ -231,6 +283,7 @@ export default function TodayScreen() {
     ? calculateNextFeed(lastFeedAt, careRecipient.feed_interval_minutes)
     : null;
   const status = getFeedStatus(nextFeedAt, now);
+  const isFeedStale = isFeedRecordStale(nextFeedAt, now);
 
   const scheduledMedications = useMemo(() => medications.filter((m) => !m.is_prn), [medications]);
 
@@ -255,7 +308,7 @@ export default function TodayScreen() {
   };
   const doseStatusColor: Partial<Record<DoseSlotStatus, string>> = {
     due: theme.statusUrgent,
-    missed: theme.statusCritical,
+    missed: theme.statusWarning,
   };
 
   if (!careRecipient) return null;
@@ -349,6 +402,10 @@ export default function TodayScreen() {
     }
     if (data) {
       setLatestNote(data);
+      setImportantNotes((current) => {
+        const others = current.filter((note) => note.id !== data.id);
+        return data.is_notable ? [data, ...others] : others;
+      });
       cancelEditingNote();
     }
   };
@@ -361,12 +418,23 @@ export default function TodayScreen() {
       return;
     }
     if (editingNoteId === note.id) cancelEditingNote();
+    setImportantNotes((current) => current.filter((other) => other.id !== note.id));
     // The next-most-recent note (if any) needs a fresh fetch — deleting
     // doesn't tell us what it is, only that this one is gone.
     if (latestNote?.id === note.id) {
       setLatestNote(await fetchLatestCareNote(careRecipient.id));
     }
   };
+
+  // The latest note is always shown in full below, so it isn't repeated here.
+  const otherImportantNotes = importantNotes
+    .filter((note) => note.id !== latestNote?.id)
+    .slice(0, MAX_IMPORTANT_NOTES);
+  const nextAppointmentAt = nextAppointment ? new Date(nextAppointment.scheduled_at) : null;
+  const showAppointment =
+    nextAppointmentAt !== null &&
+    nextAppointmentAt > now &&
+    nextAppointmentAt.getTime() - now.getTime() <= APPOINTMENT_LOOKAHEAD_DAYS * DAY_MS;
 
   return (
     <ThemedView style={styles.container}>
@@ -375,14 +443,16 @@ export default function TodayScreen() {
           <View style={styles.header}>
             <View style={styles.headerText}>
               <ThemedText type="small" themeColor="textSecondary">
-                Today
+                {getGreeting(now)}
               </ThemedText>
               <ThemedText type="subtitle" accessibilityRole="header">
-                {getGreeting(now)}, {careRecipient.name}
+                Caring for {careRecipient.name}
               </ThemedText>
             </View>
             <Avatar name={careRecipient.name} size={48} />
           </View>
+
+          {loadFailed ? <LoadError hasOlderData={!isLoading} onRetry={refetch} /> : null}
 
           {/* Feeding is the hero card — the next-feed countdown is the
               highest-priority information on this screen. */}
@@ -399,7 +469,16 @@ export default function TodayScreen() {
               </ThemedText>
             </View>
 
-            {isLoading ? null : nextFeedAt && status ? (
+            {isLoading ? null : isFeedStale ? (
+              // Weeks of "overdue" would bury anything that is truly urgent,
+              // and most likely means feeds just weren't being logged.
+              <View style={styles.heroStatusBlock}>
+                <ThemedText type="default">No recent feeds recorded</ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  Log a feed to restart the next-feed countdown.
+                </ThemedText>
+              </View>
+            ) : nextFeedAt && status ? (
               <View style={styles.heroStatusBlock}>
                 <View style={styles.heroStatusLabelRow}>
                   {status !== 'upcoming' ? (
@@ -430,9 +509,9 @@ export default function TodayScreen() {
 
             {latestFeed ? (
               <ThemedText type="small" themeColor="textSecondary">
-                Last fed: {latestFeed.amount} {latestFeed.unit} ·{' '}
-                {formatDuration((now.getTime() - new Date(latestFeed.fed_at).getTime()) / 60_000)}{' '}
-                ago
+                Last recorded feed: {latestFeed.amount} {latestFeed.unit} ·{' '}
+                {formatTimeAgo(new Date(latestFeed.fed_at), now)}
+                {recordedBy(latestFeed.created_by)}
               </ThemedText>
             ) : null}
 
@@ -463,17 +542,15 @@ export default function TodayScreen() {
           </View>
 
           <CareCard category="diaper" title="Diapers">
-            {latestDiaper ? (
+            {isLoading ? null : latestDiaper ? (
               <ThemedText type="small" themeColor="textSecondary">
-                Last changed: {DIAPER_TYPE_LABEL[latestDiaper.type as DiaperType]} ·{' '}
-                {formatDuration(
-                  (now.getTime() - new Date(latestDiaper.changed_at).getTime()) / 60_000
-                )}{' '}
-                ago
+                Last recorded change: {DIAPER_TYPE_LABEL[latestDiaper.type as DiaperType]} ·{' '}
+                {formatTimeAgo(new Date(latestDiaper.changed_at), now)}
+                {recordedBy(latestDiaper.created_by)}
               </ThemedText>
             ) : (
               <ThemedText type="small" themeColor="textSecondary">
-                No diaper changes logged yet.
+                No diaper changes recorded yet.
               </ThemedText>
             )}
 
@@ -515,7 +592,7 @@ export default function TodayScreen() {
               </ThemedText>
             ) : null}
 
-            {medications.length === 0 ? (
+            {!isLoading && medications.length === 0 ? (
               <View style={styles.emptyStateRow}>
                 <ThemedText type="small" themeColor="textSecondary" style={styles.emptyStateText}>
                   No medications tracked yet.
@@ -535,101 +612,126 @@ export default function TodayScreen() {
               </View>
             ) : null}
 
-            {medicationSlotsByMedication.map(({ medication, slots }) => {
-              const resolvedCount = slots.filter(
-                (slot) => slot.status === 'given' || slot.status === 'skipped'
-              ).length;
-              const nextSlot = slots.find(
-                (slot) =>
-                  slot.status === 'upcoming' || slot.status === 'due' || slot.status === 'missed'
-              );
+            {medicationSlotsByMedication.map(({ medication, slots }) => (
+              <View key={medication.id} style={styles.medicationRow}>
+                <ThemedText type="default">
+                  {medication.name} · {medication.dosage}
+                </ThemedText>
 
-              return (
-                <View key={medication.id} style={styles.medicationRow}>
-                  <ThemedText type="default">
-                    {medication.name} · {medication.dosage}
-                  </ThemedText>
+                {slots.length === 0 ? (
                   <ThemedText type="small" themeColor="textSecondary">
-                    {resolvedCount} of {slots.length} doses given today
+                    No more doses scheduled today.
                   </ThemedText>
+                ) : null}
 
-                  {nextSlot ? (
-                    <View style={styles.doseRow}>
+                {slots.map((slot) =>
+                  slot.event ? (
+                    <ThemedText
+                      key={slot.scheduledFor.getTime()}
+                      type="small"
+                      themeColor="textSecondary"
+                    >
+                      {formatTime(slot.scheduledFor)} dose ·{' '}
+                      {slot.status === 'given' ? 'Given' : 'Skipped'}, recorded{' '}
+                      {formatTime(new Date(slot.event.given_at))}
+                      {recordedBy(slot.event.created_by)}
+                    </ThemedText>
+                  ) : null
+                )}
+
+                {openDoseSlots(slots).map((slot) => {
+                  const doseKey = `${medication.id}:${slot.scheduledFor.getTime()}`;
+                  const doseTime = formatTime(slot.scheduledFor);
+                  return (
+                    <View key={doseKey} style={styles.doseRow}>
                       <View style={styles.doseStatusLabelRow}>
-                        {nextSlot.status !== 'upcoming' ? (
+                        {slot.status !== 'upcoming' ? (
                           <Icon
                             name="warning"
                             size={14}
-                            color={doseStatusColor[nextSlot.status] ?? theme.textSecondary}
+                            color={doseStatusColor[slot.status] ?? theme.textSecondary}
                           />
                         ) : null}
                         <ThemedText
                           type="small"
-                          style={
-                            doseStatusColor[nextSlot.status]
-                              ? { color: doseStatusColor[nextSlot.status] }
-                              : undefined
-                          }
+                          style={slot.status === 'due' ? { color: doseStatusColor.due } : undefined}
                         >
-                          {DOSE_STATUS_LABEL[nextSlot.status]} ·{' '}
-                          {nextSlot.scheduledFor.toLocaleTimeString([], {
-                            hour: 'numeric',
-                            minute: '2-digit',
-                          })}
+                          {doseTime} dose · {DOSE_STATUS_LABEL[slot.status]}
                         </ThemedText>
                       </View>
                       <View style={styles.presetRow}>
                         <PrimaryButton
                           title="Given"
-                          onPress={() =>
-                            handleLogDose(medication.id, nextSlot.scheduledFor, 'given')
-                          }
-                          isLoading={
-                            loggingDoseKey ===
-                            `${medication.id}:${nextSlot.scheduledFor.getTime()}:given`
-                          }
+                          accessibilityLabel={`Record ${doseTime} ${medication.name} as given`}
+                          onPress={() => handleLogDose(medication.id, slot.scheduledFor, 'given')}
+                          isLoading={loggingDoseKey === `${doseKey}:given`}
                           disabled={loggingDoseKey !== null}
                           style={styles.presetButton}
                         />
                         <PrimaryButton
                           title="Skip"
-                          onPress={() =>
-                            handleLogDose(medication.id, nextSlot.scheduledFor, 'skipped')
-                          }
-                          isLoading={
-                            loggingDoseKey ===
-                            `${medication.id}:${nextSlot.scheduledFor.getTime()}:skipped`
-                          }
+                          accessibilityLabel={`Record ${doseTime} ${medication.name} as skipped`}
+                          onPress={() => handleLogDose(medication.id, slot.scheduledFor, 'skipped')}
+                          isLoading={loggingDoseKey === `${doseKey}:skipped`}
                           disabled={loggingDoseKey !== null}
                           style={styles.presetButton}
                         />
                       </View>
                     </View>
-                  ) : null}
-                </View>
-              );
-            })}
+                  );
+                })}
+              </View>
+            ))}
 
             {medications
               .filter((medication) => medication.is_prn)
-              .map((medication) => (
-                <View key={medication.id} style={styles.medicationRow}>
-                  <ThemedText type="default">
-                    {medication.name} · {medication.dosage}
-                  </ThemedText>
-                  <PrimaryButton
-                    title="Log now"
-                    onPress={() => handleLogPrn(medication.id)}
-                    isLoading={loggingDoseKey === `${medication.id}:prn`}
-                    disabled={loggingDoseKey !== null}
-                    style={styles.presetButton}
-                  />
-                </View>
-              ))}
+              .map((medication) => {
+                const lastGiven = medicationEvents
+                  .filter((event) => event.medication_id === medication.id)
+                  .reduce<MedicationEvent | null>(
+                    (latest, event) =>
+                      !latest || new Date(event.given_at) > new Date(latest.given_at)
+                        ? event
+                        : latest,
+                    null
+                  );
+                return (
+                  <View key={medication.id} style={styles.medicationRow}>
+                    <ThemedText type="default">
+                      {medication.name} · {medication.dosage}
+                    </ThemedText>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      As needed ·{' '}
+                      {lastGiven
+                        ? `last recorded ${formatTimeAgo(new Date(lastGiven.given_at), now)}${recordedBy(lastGiven.created_by)}`
+                        : 'none recorded in the last 24 hours'}
+                    </ThemedText>
+                    <PrimaryButton
+                      title="Log now"
+                      accessibilityLabel={`Record ${medication.name} as given now`}
+                      onPress={() => handleLogPrn(medication.id)}
+                      isLoading={loggingDoseKey === `${medication.id}:prn`}
+                      disabled={loggingDoseKey !== null}
+                      style={styles.presetButton}
+                    />
+                  </View>
+                );
+              })}
           </CareCard>
 
+          {showAppointment && nextAppointment && nextAppointmentAt ? (
+            <CareCard category="appointment" title="Next appointment">
+              <ThemedText type="default">{nextAppointment.title}</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">
+                {formatDayAndTime(nextAppointmentAt, now)}
+                {nextAppointment.provider ? ` · ${nextAppointment.provider}` : ''}
+                {nextAppointment.location ? ` · ${nextAppointment.location}` : ''}
+              </ThemedText>
+            </CareCard>
+          ) : null}
+
           <CareCard category="note" title="Care Notes">
-            {latestNote ? (
+            {isLoading ? null : latestNote ? (
               <View style={styles.noteRow}>
                 <View style={styles.noteInfo}>
                   <ThemedText type="default">
@@ -637,10 +739,9 @@ export default function TodayScreen() {
                     {latestNote.note}
                   </ThemedText>
                   <ThemedText type="small" themeColor="textSecondary">
-                    {formatDuration(
-                      (now.getTime() - new Date(latestNote.created_at).getTime()) / 60_000
-                    )}{' '}
-                    ago
+                    {latestNote.is_notable ? 'Notable · ' : ''}
+                    {formatTimeAgo(new Date(latestNote.created_at), now)}
+                    {recordedBy(latestNote.created_by)}
                   </ThemedText>
                 </View>
                 {session?.user?.id === latestNote.created_by ? (
@@ -669,6 +770,23 @@ export default function TodayScreen() {
                 No notes yet.
               </ThemedText>
             )}
+
+            {otherImportantNotes.length > 0 ? (
+              <View style={styles.importantNotes}>
+                <ThemedText type="smallBold" themeColor="textSecondary">
+                  Earlier notable notes
+                </ThemedText>
+                {otherImportantNotes.map((note) => (
+                  <View key={note.id} style={styles.importantNote}>
+                    <ThemedText type="default">★ {note.note}</ThemedText>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      {formatTimeAgo(new Date(note.created_at), now)}
+                      {recordedBy(note.created_by)}
+                    </ThemedText>
+                  </View>
+                ))}
+              </View>
+            ) : null}
 
             {noteErrorMessage ? (
               <ThemedText type="small" themeColor="statusCritical">
@@ -710,6 +828,10 @@ export default function TodayScreen() {
               </View>
             </View>
           </CareCard>
+
+          <Link href="/timeline">
+            <ThemedText type="linkPrimary">See all recent activity</ThemedText>
+          </Link>
         </ScrollView>
       </SafeAreaView>
     </ThemedView>
@@ -768,6 +890,7 @@ const styles = StyleSheet.create({
   },
   doseRow: {
     gap: Spacing.one,
+    marginTop: Spacing.one,
   },
   diaperActionsRow: {
     flexDirection: 'row',
@@ -809,6 +932,12 @@ const styles = StyleSheet.create({
   rowActions: {
     flexDirection: 'row',
     gap: Spacing.three,
+  },
+  importantNotes: {
+    gap: Spacing.two,
+  },
+  importantNote: {
+    gap: Spacing.half,
   },
   noteForm: {
     gap: Spacing.two,

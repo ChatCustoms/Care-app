@@ -1,10 +1,15 @@
 export const MISSED_GRACE_PERIOD_MINUTES = 30;
 
+// 'missed' means only that nobody logged the dose within the grace period. The
+// app cannot know whether it was given, so every screen words it as "not
+// recorded". The key itself is part of the native widgets' payload format.
 export type DoseSlotStatus = 'upcoming' | 'due' | 'missed' | 'given' | 'skipped';
 
 type MedicationForScheduling = {
   id: string;
   schedule_times: string[];
+  created_at: string;
+  deactivated_at: string | null;
 };
 
 type MedicationEventForScheduling = {
@@ -32,12 +37,20 @@ export function getSlotTimestamp(scheduleTime: string, referenceDate: Date): Dat
   return slot;
 }
 
+// Slots with no record are left out when the medication wasn't being tracked at
+// the time: the dose window closed before it was added, or it had already been
+// removed. Nobody could have logged those, so they aren't gaps.
 export function computeTodaysDoseSlots<TEvent extends MedicationEventForScheduling>(
   medication: MedicationForScheduling,
   todaysEvents: TEvent[],
   now: Date
 ): DoseSlot<TEvent>[] {
-  return medication.schedule_times.map((scheduleTime) => {
+  const addedAt = new Date(medication.created_at).getTime();
+  const removedAt = medication.deactivated_at
+    ? new Date(medication.deactivated_at).getTime()
+    : Infinity;
+
+  return medication.schedule_times.flatMap((scheduleTime): DoseSlot<TEvent>[] => {
     const scheduledFor = getSlotTimestamp(scheduleTime, now);
 
     const matching = todaysEvents.filter(
@@ -56,16 +69,17 @@ export function computeTodaysDoseSlots<TEvent extends MedicationEventForScheduli
         : null;
 
     if (event) {
-      return { scheduledFor, status: event.status as DoseSlotStatus, event };
+      return [{ scheduledFor, status: event.status as DoseSlotStatus, event }];
     }
 
     const graceEndsAt = new Date(scheduledFor.getTime() + MISSED_GRACE_PERIOD_MINUTES * 60_000);
+    if (graceEndsAt.getTime() <= addedAt || scheduledFor.getTime() >= removedAt) return [];
     if (now.getTime() >= graceEndsAt.getTime()) {
-      return { scheduledFor, status: 'missed', event: null };
+      return [{ scheduledFor, status: 'missed', event: null }];
     }
     if (now.getTime() >= scheduledFor.getTime()) {
-      return { scheduledFor, status: 'due', event: null };
+      return [{ scheduledFor, status: 'due', event: null }];
     }
-    return { scheduledFor, status: 'upcoming', event: null };
+    return [{ scheduledFor, status: 'upcoming', event: null }];
   });
 }

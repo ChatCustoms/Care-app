@@ -33,7 +33,7 @@ const APPEARANCE_OPTIONS: { key: AppearanceMode; label: string }[] = [
 const PALETTE_IDS = Object.keys(Palettes) as PaletteId[];
 
 export default function SettingsScreen() {
-  const { signOut } = useSession();
+  const { session, signOut } = useSession();
   const {
     household,
     careRecipient,
@@ -204,7 +204,7 @@ export default function SettingsScreen() {
               <ThemedText type="default">{household.name}</ThemedText>
               {careRecipient ? (
                 <ThemedText type="default">
-                  {careRecipient.name}
+                  Caring for {careRecipient.name}
                   {careRecipient.date_of_birth ? ` (born ${careRecipient.date_of_birth})` : ''}
                 </ThemedText>
               ) : null}
@@ -220,6 +220,7 @@ export default function SettingsScreen() {
               {caregivers.map((caregiver) => (
                 <ThemedText key={caregiver.user_id} type="default">
                   {caregiver.email} · {caregiver.role}
+                  {caregiver.user_id === session?.user?.id ? ' (you)' : ''}
                 </ThemedText>
               ))}
 

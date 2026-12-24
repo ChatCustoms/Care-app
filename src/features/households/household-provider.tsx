@@ -143,6 +143,22 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
     };
   }, [userId, userEmail, loadAttempt]);
 
+  // Loaded with the household, not only when Settings opens, because Today and
+  // Timeline use it to show who recorded each event.
+  const householdId = household?.id ?? null;
+  useEffect(() => {
+    if (!householdId) return;
+    let cancelled = false;
+    fetchHouseholdCaregivers(householdId)
+      .then((fetched) => {
+        if (!cancelled) setCaregivers(fetched);
+      })
+      .catch((error) => console.warn('Failed to load caregivers', error));
+    return () => {
+      cancelled = true;
+    };
+  }, [householdId]);
+
   const value = useMemo<HouseholdContextValue>(
     () => ({
       household,

@@ -52,7 +52,8 @@ export async function fetchMedicationEventsSince(
     .from('medication_events')
     .select('*')
     .in('medication_id', medicationIds)
-    .gte('given_at', since.toISOString());
+    .gte('given_at', since.toISOString())
+    .order('given_at', { ascending: false });
 
   if (error) throw error;
   return data;

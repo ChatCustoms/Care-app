@@ -11,17 +11,19 @@ import {
   updateAppointment,
 } from '@/features/appointments/api';
 import {
-  APPOINTMENT_STATUS_LABEL,
   combineDateAndTime,
+  describePastStatus,
   groupAppointments,
 } from '@/features/appointments/logic';
 import { ChipRow } from '@/components/chip-row';
+import { LoadError } from '@/components/load-error';
 import { PrimaryButton } from '@/components/primary-button';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing, WebContentColumn } from '@/constants/theme';
 import { useHousehold } from '@/features/households/household-provider';
+import { formatDayAndTime } from '@/lib/dates/format';
 import { AppointmentStatus } from '@/types';
 
 const STATUS_OPTIONS: { key: AppointmentStatus; label: string }[] = [
@@ -42,17 +44,11 @@ function timeInputValue(date: Date): string {
   return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-function formatAppointmentDateTime(date: Date): string {
-  return `${date.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })} · ${date.toLocaleTimeString(
-    [],
-    { hour: 'numeric', minute: '2-digit' }
-  )}`;
-}
-
 export default function AppointmentsScreen() {
   const { careRecipient } = useHousehold();
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
@@ -68,9 +64,14 @@ export default function AppointmentsScreen() {
 
   const refetch = useCallback(async () => {
     if (!careRecipient) return;
-    setIsLoading(true);
-    setAppointments(await fetchAppointments(careRecipient.id));
-    setIsLoading(false);
+    try {
+      setAppointments(await fetchAppointments(careRecipient.id));
+      setLoadFailed(false);
+      setIsLoading(false);
+    } catch (error) {
+      console.warn('Failed to load appointments', error);
+      setLoadFailed(true);
+    }
   }, [careRecipient]);
 
   useFocusEffect(
@@ -160,7 +161,8 @@ export default function AppointmentsScreen() {
 
   if (!careRecipient) return null;
 
-  const { upcoming, past } = groupAppointments(appointments, new Date());
+  const now = new Date();
+  const { upcoming, past } = groupAppointments(appointments, now);
 
   return (
     <ThemedView style={styles.container}>
@@ -169,6 +171,11 @@ export default function AppointmentsScreen() {
           <ThemedText type="title" accessibilityRole="header">
             Appointments
           </ThemedText>
+          <ThemedText type="default" themeColor="textSecondary">
+            For {careRecipient.name}
+          </ThemedText>
+
+          {loadFailed ? <LoadError hasOlderData={!isLoading} onRetry={refetch} /> : null}
 
           <ThemedView style={styles.section}>
             <ThemedText type="smallBold" themeColor="textSecondary">
@@ -184,7 +191,7 @@ export default function AppointmentsScreen() {
                 <ThemedView style={styles.appointmentInfo}>
                   <ThemedText type="default">{appointment.title}</ThemedText>
                   <ThemedText type="small" themeColor="textSecondary">
-                    {formatAppointmentDateTime(new Date(appointment.scheduled_at))}
+                    {formatDayAndTime(new Date(appointment.scheduled_at), now)}
                     {appointment.provider ? ` · ${appointment.provider}` : ''}
                     {appointment.location ? ` · ${appointment.location}` : ''}
                   </ThemedText>
@@ -214,11 +221,11 @@ export default function AppointmentsScreen() {
 
           <ThemedView style={styles.section}>
             <ThemedText type="smallBold" themeColor="textSecondary">
-              Past
+              Past and cancelled
             </ThemedText>
             {!isLoading && past.length === 0 ? (
               <ThemedText type="small" themeColor="textSecondary">
-                No past appointments.
+                No past or cancelled appointments.
               </ThemedText>
             ) : null}
             {past.map((appointment) => (
@@ -226,8 +233,8 @@ export default function AppointmentsScreen() {
                 <ThemedView style={styles.appointmentInfo}>
                   <ThemedText type="default">{appointment.title}</ThemedText>
                   <ThemedText type="small" themeColor="textSecondary">
-                    {formatAppointmentDateTime(new Date(appointment.scheduled_at))} ·{' '}
-                    {APPOINTMENT_STATUS_LABEL[appointment.status as AppointmentStatus]}
+                    {formatDayAndTime(new Date(appointment.scheduled_at), now)} ·{' '}
+                    {describePastStatus(appointment.status as AppointmentStatus)}
                   </ThemedText>
                   {appointment.notes ? (
                     <ThemedText type="small">{appointment.notes}</ThemedText>

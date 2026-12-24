@@ -173,7 +173,7 @@ private let feedStatusLabel: [String: String] = [
 private let medicationStatusLabel: [String: String] = [
   "upcoming": "Next dose",
   "due": "Dose due now",
-  "missed": "Dose missed",
+  "missed": "Dose not recorded",
 ]
 
 struct WidgetEntryView: View {

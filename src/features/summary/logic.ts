@@ -4,7 +4,7 @@ import { DIAPER_TYPE_LABEL } from '@/features/diapers/logic';
 import { Feed } from '@/features/feeds/api';
 import { Medication, MedicationEvent } from '@/features/medications/api';
 import { computeTodaysDoseSlots } from '@/features/medications/logic';
-import { formatDuration } from '@/lib/dates/format';
+import { calendarDaysBetween, formatDuration, pluralize, startOfDay } from '@/lib/dates/format';
 import { DiaperType, FeedUnit } from '@/types';
 
 export type FeedSummary = {
@@ -15,7 +15,7 @@ export type FeedSummary = {
 
 export type DiaperSummary = Record<DiaperType, number>;
 
-export type MedicationAdherenceSummary =
+export type MedicationSummary =
   | {
       isPrn: false;
       medicationId: string;
@@ -23,10 +23,17 @@ export type MedicationAdherenceSummary =
       dosage: string;
       givenCount: number;
       skippedCount: number;
-      missedCount: number;
-      adherencePercent: number | null;
+      notRecordedCount: number;
+      isRemoved: boolean;
     }
-  | { isPrn: true; medicationId: string; name: string; dosage: string; prnGivenCount: number };
+  | {
+      isPrn: true;
+      medicationId: string;
+      name: string;
+      dosage: string;
+      prnGivenCount: number;
+      isRemoved: boolean;
+    };
 
 export function computeFeedSummary(feeds: Feed[]): FeedSummary {
   const totalsByUnit: Partial<Record<FeedUnit, { count: number; total: number }>> = {};
@@ -35,7 +42,8 @@ export function computeFeedSummary(feeds: Feed[]): FeedSummary {
     const unit = feed.unit as FeedUnit;
     const existing = totalsByUnit[unit] ?? { count: 0, total: 0 };
     existing.count += 1;
-    existing.total += parseFloat(feed.amount);
+    // Rounded so repeated decimal additions don't surface as 7.199999999.
+    existing.total = Number((existing.total + parseFloat(feed.amount)).toFixed(2));
     totalsByUnit[unit] = existing;
   }
 
@@ -63,20 +71,10 @@ export function computeDiaperSummary(diapers: Diaper[]): DiaperSummary {
   return summary;
 }
 
-function startOfDay(date: Date): Date {
-  const copy = new Date(date);
-  copy.setHours(0, 0, 0, 0);
-  return copy;
-}
-
 function endOfDay(date: Date): Date {
   const copy = new Date(date);
   copy.setHours(23, 59, 59, 999);
   return copy;
-}
-
-function isSameDay(a: Date, b: Date): boolean {
-  return startOfDay(a).getTime() === startOfDay(b).getTime();
 }
 
 function eachDayInRange(start: Date, end: Date): Date[] {
@@ -91,66 +89,109 @@ function eachDayInRange(start: Date, end: Date): Date[] {
   return days;
 }
 
-// Walks each calendar day in range and reuses computeTodaysDoseSlots (the
-// existing grace-period/status logic from Milestone 7) per day, rather than
-// duplicating that logic here. For a past day, "now" is that day's end —
-// grace periods have certainly elapsed, so every unresolved slot resolves to
-// 'missed'. For today, the real `now` is used so still-upcoming slots are
-// correctly excluded rather than counted as missed.
-export function computeMedicationAdherence(
+// The latest record for each scheduled dose: a corrective re-log is a new row
+// that supersedes the earlier one (see computeTodaysDoseSlots).
+function latestEventPerDose(events: MedicationEvent[]): MedicationEvent[] {
+  const byDose = new Map<number, MedicationEvent>();
+  for (const event of events) {
+    if (event.scheduled_for === null) continue;
+    const dose = new Date(event.scheduled_for).getTime();
+    const existing = byDose.get(dose);
+    if (!existing || new Date(event.created_at) > new Date(existing.created_at)) {
+      byDose.set(dose, event);
+    }
+  }
+  return [...byDose.values()];
+}
+
+// Given and skipped are counted from the records themselves. "Not recorded" is
+// inferred: expected doses, per the current schedule, that have no record.
+//
+// Schedules aren't versioned, so after a time is edited, earlier records no
+// longer line up with today's slots. Each such record offsets one empty slot
+// on the same day; otherwise a dose logged under the old time would be counted
+// as given and as not recorded.
+export function computeMedicationSummaries(
   medications: Medication[],
   events: MedicationEvent[],
   rangeStart: Date,
   now: Date
-): MedicationAdherenceSummary[] {
-  return medications.map((medication) => {
-    if (medication.is_prn) {
-      const prnGivenCount = events.filter(
-        (event) => event.medication_id === medication.id && event.status === 'prn_given'
-      ).length;
-      return {
-        isPrn: true,
+): MedicationSummary[] {
+  return medications
+    .map((medication): MedicationSummary => {
+      const ownEvents = events.filter((event) => event.medication_id === medication.id);
+      const base = {
         medicationId: medication.id,
         name: medication.name,
         dosage: medication.dosage,
-        prnGivenCount,
+        isRemoved: medication.deactivated_at !== null,
       };
-    }
 
-    let givenCount = 0;
-    let skippedCount = 0;
-    let missedCount = 0;
-
-    for (const day of eachDayInRange(rangeStart, now)) {
-      const dayReferenceNow = isSameDay(day, now) ? now : endOfDay(day);
-      const slots = computeTodaysDoseSlots(medication, events, dayReferenceNow);
-      for (const slot of slots) {
-        if (slot.status === 'given') givenCount += 1;
-        else if (slot.status === 'skipped') skippedCount += 1;
-        else if (slot.status === 'missed') missedCount += 1;
+      if (medication.is_prn) {
+        return {
+          ...base,
+          isPrn: true,
+          prnGivenCount: ownEvents.filter((event) => event.status === 'prn_given').length,
+        };
       }
-    }
 
-    const totalResolved = givenCount + skippedCount + missedCount;
-    return {
-      isPrn: false,
-      medicationId: medication.id,
-      name: medication.name,
-      dosage: medication.dosage,
-      givenCount,
-      skippedCount,
-      missedCount,
-      adherencePercent: totalResolved > 0 ? Math.round((givenCount / totalResolved) * 100) : null,
-    };
-  });
+      const doseEvents = latestEventPerDose(ownEvents);
+      let notRecordedCount = 0;
+
+      for (const day of eachDayInRange(rangeStart, now)) {
+        const isToday = calendarDaysBetween(day, now) === 0;
+        // Judging a past day from its last moment means every grace period is
+        // over; today uses the real time, so later doses aren't counted yet.
+        const slots = computeTodaysDoseSlots(medication, doseEvents, isToday ? now : endOfDay(day));
+        const matchedCount = slots.filter((slot) => slot.event !== null).length;
+        const emptyCount = slots.filter((slot) => slot.status === 'missed').length;
+        const dayEventCount = doseEvents.filter(
+          (event) => calendarDaysBetween(day, new Date(event.scheduled_for as string)) === 0
+        ).length;
+        notRecordedCount += Math.max(0, emptyCount - (dayEventCount - matchedCount));
+      }
+
+      return {
+        ...base,
+        isPrn: false,
+        givenCount: doseEvents.filter((event) => event.status === 'given').length,
+        skippedCount: doseEvents.filter((event) => event.status === 'skipped').length,
+        notRecordedCount,
+      };
+    })
+    .filter((summary) => !summary.isRemoved || hasActivity(summary));
 }
 
+function hasActivity(summary: MedicationSummary): boolean {
+  return summary.isPrn
+    ? summary.prnGivenCount > 0
+    : summary.givenCount + summary.skippedCount + summary.notRecordedCount > 0;
+}
+
+export function describeMedicationSummary(summary: MedicationSummary): string {
+  if (summary.isPrn) return `As needed · ${summary.prnGivenCount} given`;
+  if (!hasActivity(summary)) return 'No doses due in this period';
+  const parts = [`${summary.givenCount} given`];
+  if (summary.skippedCount > 0) parts.push(`${summary.skippedCount} skipped`);
+  if (summary.notRecordedCount > 0) parts.push(`${summary.notRecordedCount} not recorded`);
+  return parts.join(' · ');
+}
+
+export const NOT_RECORDED_EXPLANATION =
+  '“Not recorded” means no one logged the dose as given or skipped. It may still have been given.';
+
+export function hasUnrecordedDoses(summaries: MedicationSummary[]): boolean {
+  return summaries.some((summary) => !summary.isPrn && summary.notRecordedCount > 0);
+}
+
+// Deliberately leaves out who recorded what: caregivers are only identifiable
+// by email address, which shouldn't leave the household by default.
 export function buildSummaryShareText(
   careRecipientName: string,
   rangeLabel: string,
   feedSummary: FeedSummary,
   diaperSummary: DiaperSummary,
-  medicationAdherence: MedicationAdherenceSummary[],
+  medicationSummaries: MedicationSummary[],
   notableNotes: CareNote[],
   totalNoteCount: number
 ): string {
@@ -158,15 +199,17 @@ export function buildSummaryShareText(
 
   lines.push('FEEDS');
   if (feedSummary.totalCount === 0) {
-    lines.push('No feeds logged.');
+    lines.push('No feeds recorded.');
   } else {
-    lines.push(`${feedSummary.totalCount} feeds logged`);
+    lines.push(`${pluralize(feedSummary.totalCount, 'feed')} recorded`);
     for (const [unit, totals] of Object.entries(feedSummary.totalsByUnit)) {
       if (!totals) continue;
-      lines.push(`  ${totals.total} ${unit} across ${totals.count} feeds`);
+      lines.push(`  ${totals.total} ${unit} across ${pluralize(totals.count, 'feed')}`);
     }
     if (feedSummary.averageIntervalMinutes !== null) {
-      lines.push(`  Average interval: ${formatDuration(feedSummary.averageIntervalMinutes)}`);
+      lines.push(
+        `  Average time between recorded feeds: ${formatDuration(feedSummary.averageIntervalMinutes)}`
+      );
     }
   }
   lines.push('');
@@ -174,7 +217,7 @@ export function buildSummaryShareText(
   lines.push('DIAPERS');
   const diaperTotal = Object.values(diaperSummary).reduce((sum, count) => sum + count, 0);
   if (diaperTotal === 0) {
-    lines.push('No diaper changes logged.');
+    lines.push('No diaper changes recorded.');
   } else {
     (Object.keys(diaperSummary) as DiaperType[]).forEach((type) => {
       lines.push(`  ${DIAPER_TYPE_LABEL[type]}: ${diaperSummary[type]}`);
@@ -183,37 +226,24 @@ export function buildSummaryShareText(
   lines.push('');
 
   lines.push('MEDICATIONS');
-  if (medicationAdherence.length === 0) {
+  if (medicationSummaries.length === 0) {
     lines.push('No medications tracked.');
   } else {
-    medicationAdherence.forEach((medication) => {
-      if (medication.isPrn) {
-        lines.push(
-          `  ${medication.name} (${medication.dosage}, PRN): ${medication.prnGivenCount} given`
-        );
-      } else {
-        const total = medication.givenCount + medication.skippedCount + medication.missedCount;
-        const percent =
-          medication.adherencePercent !== null ? ` (${medication.adherencePercent}%)` : '';
-        lines.push(
-          `  ${medication.name} (${medication.dosage}): ${medication.givenCount}/${total} given${percent}`
-        );
-        if (medication.missedCount > 0) lines.push(`    ${medication.missedCount} missed`);
-        if (medication.skippedCount > 0) lines.push(`    ${medication.skippedCount} skipped`);
-      }
+    medicationSummaries.forEach((medication) => {
+      const removed = medication.isRemoved ? ', no longer tracked' : '';
+      lines.push(
+        `  ${medication.name} (${medication.dosage}${removed}): ${describeMedicationSummary(medication)}`
+      );
     });
+    if (hasUnrecordedDoses(medicationSummaries)) lines.push(`  ${NOT_RECORDED_EXPLANATION}`);
   }
   lines.push('');
 
   lines.push('NOTES');
-  if (notableNotes.length === 0) {
-    lines.push(`${totalNoteCount} note${totalNoteCount === 1 ? '' : 's'} logged, none notable.`);
-  } else {
-    notableNotes.forEach((note) => lines.push(`  ★ ${note.note}`));
-    lines.push(
-      `${totalNoteCount} note${totalNoteCount === 1 ? '' : 's'} logged, ${notableNotes.length} notable.`
-    );
-  }
+  notableNotes.forEach((note) => lines.push(`  ★ ${note.note}`));
+  lines.push(
+    `${pluralize(totalNoteCount, 'note')} recorded, ${notableNotes.length === 0 ? 'none' : notableNotes.length} notable.`
+  );
 
   return lines.join('\n');
 }

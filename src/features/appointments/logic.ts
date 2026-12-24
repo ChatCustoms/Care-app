@@ -1,6 +1,7 @@
 import { Appointment } from '@/features/appointments/api';
 import { AppointmentStatus } from '@/types';
 
+// For editing. What to call a *past* appointment is describePastStatus below.
 export const APPOINTMENT_STATUS_LABEL: Record<AppointmentStatus, string> = {
   scheduled: 'Scheduled',
   completed: 'Completed',
@@ -39,6 +40,12 @@ export function combineDateAndTime(dateStr: string, timeStr: string): Date | nul
   }
 
   return date;
+}
+
+// A past appointment still marked scheduled hasn't been updated by anyone;
+// "Scheduled" would read as if it were still to come.
+export function describePastStatus(status: AppointmentStatus): string {
+  return status === 'scheduled' ? 'No outcome recorded' : APPOINTMENT_STATUS_LABEL[status];
 }
 
 export function isUpcoming(appointment: Appointment, now: Date): boolean {
