@@ -1,11 +1,17 @@
-import { Link, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { CareCard } from '@/components/care-card';
 import { ChipRow } from '@/components/chip-row';
+import { EmptyState } from '@/components/empty-state';
+import { IconBadge } from '@/components/icon-badge';
 import { LoadError } from '@/components/load-error';
 import { PrimaryButton } from '@/components/primary-button';
+import { ScreenHeader } from '@/components/screen-header';
+import { StatusPill } from '@/components/status-pill';
+import { TextLink } from '@/components/text-button';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing, WebContentColumn } from '@/constants/theme';
@@ -28,6 +34,7 @@ import {
   TimelineEntry,
   TimelineEntryType,
 } from '@/features/timeline/logic';
+import { useTheme } from '@/hooks/use-theme';
 import {
   calendarDaysBetween,
   formatDay,
@@ -62,10 +69,8 @@ function entryTitle(entry: TimelineEntry): string {
       return `Feed · ${entry.feed.amount} ${entry.feed.unit}`;
     case 'diaper':
       return `Diaper · ${DIAPER_TYPE_LABEL[entry.diaper.type as DiaperType]}`;
-    case 'medication': {
-      const status = entry.event.status as Exclude<MedicationEventStatus, 'missed'>;
-      return `Medication · ${entry.medicationName} · ${MEDICATION_EVENT_STATUS_LABEL[status]}`;
-    }
+    case 'medication':
+      return `Medication · ${entry.medicationName}`;
     case 'note':
       return `Note · ${entry.note.is_notable ? '★ ' : ''}${entry.note.note}`;
   }
@@ -84,7 +89,8 @@ function entryAuthorId(entry: TimelineEntry): string {
   }
 }
 
-function EntryRow({ entry }: { entry: TimelineEntry }) {
+function EntryRow({ entry, isLast }: { entry: TimelineEntry; isLast: boolean }) {
+  const theme = useTheme();
   const recordedBy = useRecordedBy();
   // The time shown is when the dose was logged, which can be well after it
   // was due, so say which dose the record is for.
@@ -92,15 +98,33 @@ function EntryRow({ entry }: { entry: TimelineEntry }) {
     entry.type === 'medication' && entry.event.scheduled_for
       ? `${formatTime(new Date(entry.event.scheduled_for))} dose · `
       : '';
+  const medicationStatus =
+    entry.type === 'medication'
+      ? (entry.event.status as Exclude<MedicationEventStatus, 'missed'>)
+      : null;
 
   return (
-    <ThemedView style={styles.entryRow}>
-      <ThemedText type="default">{entryTitle(entry)}</ThemedText>
-      <ThemedText type="small" themeColor="textSecondary">
-        {dose}Recorded {formatTime(entry.timestamp)}
-        {recordedBy(entryAuthorId(entry))}
-      </ThemedText>
-    </ThemedView>
+    <View style={styles.entryRow}>
+      <View style={styles.rail}>
+        <IconBadge category={entry.type} />
+        {isLast ? null : <View style={[styles.railLine, { backgroundColor: theme.border }]} />}
+      </View>
+      <View style={[styles.entryText, !isLast && styles.entryTextSpaced]}>
+        <ThemedText type="default" style={styles.entryTitle}>
+          {entryTitle(entry)}
+        </ThemedText>
+        {medicationStatus ? (
+          <StatusPill
+            kind={medicationStatus === 'skipped' ? 'skipped' : 'recorded'}
+            label={MEDICATION_EVENT_STATUS_LABEL[medicationStatus]}
+          />
+        ) : null}
+        <ThemedText type="small" themeColor="textSecondary">
+          {dose}Recorded {formatTime(entry.timestamp)}
+          {recordedBy(entryAuthorId(entry))}
+        </ThemedText>
+      </View>
+    </View>
   );
 }
 
@@ -200,13 +224,10 @@ export default function TimelineScreen() {
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
         <ScrollView contentContainerStyle={styles.content}>
-          <ThemedText type="title" accessibilityRole="header">
-            Timeline
-          </ThemedText>
-
-          <ThemedText type="default" themeColor="textSecondary">
-            {careRecipient.name} · {formatShortDate(rangeStart, now)} to today
-          </ThemedText>
+          <ScreenHeader
+            title="Timeline"
+            subtitle={`${careRecipient.name} · ${formatShortDate(rangeStart, now)} to today`}
+          />
 
           <ChipRow options={FILTERS} activeKey={activeFilter} onSelect={setActiveFilter} />
 
@@ -215,28 +236,31 @@ export default function TimelineScreen() {
           ) : null}
 
           {isLoading ? null : groups.length === 0 ? (
-            <ThemedView style={styles.emptyState}>
-              <ThemedText type="default">
-                {newestEarlier
+            <EmptyState
+              title={
+                newestEarlier
                   ? `No ${noun} recorded in the last ${windowDays} days.`
-                  : `No ${noun} recorded yet.`}
-              </ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">
-                {newestEarlier
+                  : `No ${noun} recorded yet.`
+              }
+              description={
+                newestEarlier
                   ? `The most recent record is from ${formatDay(newestEarlier, now)}.`
-                  : 'Anything logged on Today will appear here.'}
-              </ThemedText>
-            </ThemedView>
+                  : 'Anything logged on Today will appear here.'
+              }
+            />
           ) : (
             groups.map((group) => (
-              <ThemedView key={group.label} style={styles.daySection}>
-                <ThemedText type="smallBold" themeColor="textSecondary" accessibilityRole="header">
-                  {group.label}
-                </ThemedText>
-                {group.entries.map((entry) => (
-                  <EntryRow key={`${entry.type}-${entry.id}`} entry={entry} />
-                ))}
-              </ThemedView>
+              <CareCard key={group.label} title={group.label}>
+                <View>
+                  {group.entries.map((entry, index) => (
+                    <EntryRow
+                      key={`${entry.type}-${entry.id}`}
+                      entry={entry}
+                      isLast={index === group.entries.length - 1}
+                    />
+                  ))}
+                </View>
+              </CareCard>
             ))
           )}
 
@@ -249,16 +273,14 @@ export default function TimelineScreen() {
               }
               onPress={handleLoadEarlier}
               isLoading={isLoadingMore}
-              style={styles.loadMoreButton}
+              variant="secondary"
             />
           ) : groups.length > 0 ? (
             <ThemedText type="small" themeColor="textSecondary">
               There are no earlier {activeFilter === 'all' ? 'records' : noun}.
             </ThemedText>
           ) : (
-            <Link href="/today">
-              <ThemedText type="linkPrimary">Go to Today</ThemedText>
-            </Link>
+            <TextLink href="/today" title="Go to Today" />
           )}
         </ScrollView>
       </SafeAreaView>
@@ -275,19 +297,32 @@ const styles = StyleSheet.create({
   },
   content: {
     ...WebContentColumn,
-    padding: Spacing.four,
+    padding: Spacing.three,
     gap: Spacing.three,
   },
-  emptyState: {
+  entryRow: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  rail: {
+    alignItems: 'center',
     gap: Spacing.one,
   },
-  daySection: {
-    gap: Spacing.two,
+  railLine: {
+    flex: 1,
+    width: 2,
+    marginBottom: Spacing.one,
   },
-  entryRow: {
-    gap: Spacing.half,
+  entryText: {
+    flex: 1,
+    gap: Spacing.one,
+    // Lines the title up with the middle of its icon.
+    paddingTop: 6,
   },
-  loadMoreButton: {
-    marginTop: Spacing.two,
+  entryTextSpaced: {
+    paddingBottom: 18,
+  },
+  entryTitle: {
+    fontWeight: 600,
   },
 });

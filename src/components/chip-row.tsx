@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { useAppearanceStyle, useTheme } from '@/hooks/use-theme';
 
 import { selectedStateProps } from './selected-state-props';
 import { ThemedText } from './themed-text';
@@ -20,6 +20,7 @@ export function ChipRow<T extends string | number>({
   onSelect,
 }: ChipRowProps<T>) {
   const theme = useTheme();
+  const { chipRadius } = useAppearanceStyle();
 
   return (
     <View style={styles.row}>
@@ -34,10 +35,16 @@ export function ChipRow<T extends string | number>({
             {...selectedStateProps(isActive)}
             style={[
               styles.chip,
-              { backgroundColor: isActive ? theme.backgroundSelected : theme.backgroundElement },
+              {
+                borderRadius: chipRadius,
+                backgroundColor: isActive ? theme.tint : theme.surface,
+                borderColor: isActive ? theme.tint : theme.borderStrong,
+              },
             ]}
           >
-            <ThemedText type="small">{option.label}</ThemedText>
+            <ThemedText type="smallBold" themeColor={isActive ? 'tintText' : 'text'}>
+              {option.label}
+            </ThemedText>
           </Pressable>
         );
       })}
@@ -52,8 +59,11 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
   },
   chip: {
-    paddingVertical: Spacing.one,
-    paddingHorizontal: Spacing.three,
-    borderRadius: Spacing.four,
+    borderWidth: 1,
+    minWidth: Spacing.touchTarget,
+    minHeight: Spacing.touchTarget,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

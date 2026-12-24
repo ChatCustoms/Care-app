@@ -1,13 +1,15 @@
-import { Link } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { CareCard } from '@/components/care-card';
 import { PrimaryButton } from '@/components/primary-button';
+import { ScreenHeader } from '@/components/screen-header';
+import { TextLink } from '@/components/text-button';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Spacing, WebContentColumn } from '@/constants/theme';
+import { Spacing, WebFormColumn } from '@/constants/theme';
 import { toCalmAuthMessage } from '@/features/auth/auth-error-messages';
 import { useSession } from '@/features/auth/session-provider';
 
@@ -37,9 +39,7 @@ export default function ForgotPasswordScreen() {
       <SafeAreaView style={styles.safeArea}>
         {isSent ? (
           <>
-            <ThemedText type="title" accessibilityRole="header">
-              Check your email
-            </ThemedText>
+            <ScreenHeader eyebrow="Care App" title="Check your email" />
             {/* Worded the same whether or not the account exists, so this page
                 can't be used to find out who has one. */}
             <ThemedText type="default">
@@ -49,13 +49,12 @@ export default function ForgotPasswordScreen() {
           </>
         ) : (
           <>
-            <ThemedText type="title" accessibilityRole="header">
-              Forgot Password
-            </ThemedText>
-            <ThemedText type="default" themeColor="textSecondary">
-              Enter your email and we&apos;ll send you a link to choose a new password.
-            </ThemedText>
-            <ThemedView style={styles.form}>
+            <ScreenHeader
+              eyebrow="Care App"
+              title="Forgot Password"
+              subtitle="Enter your email and we'll send you a link to choose a new password."
+            />
+            <CareCard>
               <TextField
                 label="Email"
                 value={email}
@@ -79,13 +78,11 @@ export default function ForgotPasswordScreen() {
                 disabled={!canSubmit}
                 isLoading={isSubmitting}
               />
-            </ThemedView>
+            </CareCard>
           </>
         )}
 
-        <Link href="/sign-in">
-          <ThemedText type="link">Back to sign in</ThemedText>
-        </Link>
+        <TextLink href="/sign-in" title="Back to sign in" />
       </SafeAreaView>
     </ThemedView>
   );
@@ -96,13 +93,10 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   safeArea: {
-    ...WebContentColumn,
+    ...WebFormColumn,
     flex: 1,
     justifyContent: 'center',
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-  },
-  form: {
+    paddingHorizontal: Spacing.three,
     gap: Spacing.three,
   },
 });

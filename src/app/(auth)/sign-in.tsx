@@ -1,13 +1,15 @@
-import { Link } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { CareCard } from '@/components/care-card';
 import { PrimaryButton } from '@/components/primary-button';
+import { ScreenHeader } from '@/components/screen-header';
+import { TextLink } from '@/components/text-button';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Spacing, WebContentColumn } from '@/constants/theme';
+import { Spacing, WebFormColumn } from '@/constants/theme';
 import { toCalmAuthMessage } from '@/features/auth/auth-error-messages';
 import { useSession } from '@/features/auth/session-provider';
 
@@ -33,11 +35,9 @@ export default function SignInScreen() {
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
-        <ThemedText type="title" accessibilityRole="header">
-          Sign In
-        </ThemedText>
+        <ScreenHeader eyebrow="Care App" title="Sign In" />
 
-        <ThemedView style={styles.form}>
+        <CareCard>
           <TextField
             label="Email"
             value={email}
@@ -69,14 +69,10 @@ export default function SignInScreen() {
             disabled={!canSubmit}
             isLoading={isSubmitting}
           />
-        </ThemedView>
+        </CareCard>
 
-        <Link href="/forgot-password">
-          <ThemedText type="link">Forgot password?</ThemedText>
-        </Link>
-        <Link href="/sign-up">
-          <ThemedText type="link">Don&apos;t have an account? Sign up</ThemedText>
-        </Link>
+        <TextLink href="/forgot-password" title="Forgot password?" />
+        <TextLink href="/sign-up" title="Don't have an account? Sign up" />
       </SafeAreaView>
     </ThemedView>
   );
@@ -87,13 +83,10 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   safeArea: {
-    ...WebContentColumn,
+    ...WebFormColumn,
     flex: 1,
     justifyContent: 'center',
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-  },
-  form: {
+    paddingHorizontal: Spacing.three,
     gap: Spacing.three,
   },
 });

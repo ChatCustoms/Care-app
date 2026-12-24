@@ -1,13 +1,16 @@
-import { Link, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { CareCard } from '@/components/care-card';
 import { PrimaryButton } from '@/components/primary-button';
+import { ScreenHeader } from '@/components/screen-header';
+import { TextLink } from '@/components/text-button';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Spacing, WebContentColumn } from '@/constants/theme';
+import { Spacing, WebFormColumn } from '@/constants/theme';
 import { toCalmAuthMessage } from '@/features/auth/auth-error-messages';
 import { useSession } from '@/features/auth/session-provider';
 
@@ -44,9 +47,7 @@ export default function ResetPasswordScreen() {
     if (isDone) {
       return (
         <>
-          <ThemedText type="title" accessibilityRole="header">
-            Password updated
-          </ThemedText>
+          <ScreenHeader eyebrow="Care App" title="Password updated" />
           <ThemedText type="default">Use your new password the next time you sign in.</ThemedText>
           <PrimaryButton title="Continue" onPress={() => router.replace('/')} />
         </>
@@ -56,31 +57,24 @@ export default function ResetPasswordScreen() {
     if (!session) {
       return (
         <>
-          <ThemedText type="title" accessibilityRole="header">
-            Link expired
-          </ThemedText>
+          <ScreenHeader eyebrow="Care App" title="Link expired" />
           <ThemedText type="default">
             This password link has expired or was already used. You can ask for a new one.
           </ThemedText>
-          <Link href="/forgot-password">
-            <ThemedText type="linkPrimary">Send a new link</ThemedText>
-          </Link>
-          <Link href="/sign-in">
-            <ThemedText type="link">Back to sign in</ThemedText>
-          </Link>
+          <TextLink href="/forgot-password" title="Send a new link" />
+          <TextLink href="/sign-in" title="Back to sign in" />
         </>
       );
     }
 
     return (
       <>
-        <ThemedText type="title" accessibilityRole="header">
-          New Password
-        </ThemedText>
-        <ThemedText type="default" themeColor="textSecondary">
-          Choose a new password for {session.user.email}.
-        </ThemedText>
-        <ThemedView style={styles.form}>
+        <ScreenHeader
+          eyebrow="Care App"
+          title="New Password"
+          subtitle={`Choose a new password for ${session.user.email}.`}
+        />
+        <CareCard>
           <TextField
             label="New password"
             value={password}
@@ -111,7 +105,7 @@ export default function ResetPasswordScreen() {
             disabled={!canSubmit}
             isLoading={isSubmitting}
           />
-        </ThemedView>
+        </CareCard>
       </>
     );
   };
@@ -128,13 +122,10 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   safeArea: {
-    ...WebContentColumn,
+    ...WebFormColumn,
     flex: 1,
     justifyContent: 'center',
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-  },
-  form: {
+    paddingHorizontal: Spacing.three,
     gap: Spacing.three,
   },
 });

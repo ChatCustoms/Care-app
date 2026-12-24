@@ -1,24 +1,20 @@
-import { Link, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  AppState,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  View,
-} from 'react-native';
+import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
 import { CareCard } from '@/components/care-card';
-import { Icon } from '@/components/icon';
+import { EmptyState } from '@/components/empty-state';
 import { LoadError } from '@/components/load-error';
 import { PrimaryButton } from '@/components/primary-button';
+import { ScreenHeader } from '@/components/screen-header';
+import { StatusPill, StatusPillKind } from '@/components/status-pill';
+import { TextButton, TextLink } from '@/components/text-button';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { ToggleRow } from '@/components/toggle-row';
 import { Spacing, WebContentColumn } from '@/constants/theme';
 import { Appointment, fetchUpcomingAppointmentsForReminders } from '@/features/appointments/api';
 import { useSession } from '@/features/auth/session-provider';
@@ -50,7 +46,7 @@ import {
   MedicationEvent,
 } from '@/features/medications/api';
 import { computeTodaysDoseSlots, DoseSlot, DoseSlotStatus } from '@/features/medications/logic';
-import { useTheme } from '@/hooks/use-theme';
+import { useAppearanceStyle, useTheme } from '@/hooks/use-theme';
 import { formatDayAndTime, formatDuration, formatTime, formatTimeAgo } from '@/lib/dates/format';
 import { supabase } from '@/lib/supabase/client';
 import { DiaperType, FeedStatus, FeedUnit } from '@/types';
@@ -64,10 +60,27 @@ const STATUS_LABEL: Record<FeedStatus, string> = {
   overdue: 'Feed overdue by',
 };
 
-const DOSE_STATUS_LABEL: Partial<Record<DoseSlotStatus, string>> = {
+const FEED_STATUS_KIND: Record<FeedStatus, StatusPillKind> = {
+  upcoming: 'upcoming',
+  due_soon: 'soon',
+  due: 'due',
+  overdue: 'overdue',
+};
+
+const DOSE_STATUS_LABEL: Record<DoseSlotStatus, string> = {
   upcoming: 'Upcoming',
   due: 'Due now',
   missed: 'Not recorded',
+  given: 'Given',
+  skipped: 'Skipped',
+};
+
+const DOSE_STATUS_KIND: Record<DoseSlotStatus, StatusPillKind> = {
+  upcoming: 'upcoming',
+  due: 'due',
+  missed: 'notRecorded',
+  given: 'recorded',
+  skipped: 'skipped',
 };
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -96,6 +109,7 @@ function getGreeting(now: Date): string {
 
 export default function TodayScreen() {
   const theme = useTheme();
+  const { controlRadius } = useAppearanceStyle();
   const { session } = useSession();
   const { careRecipient } = useHousehold();
   const recordedBy = useRecordedBy();
@@ -296,21 +310,6 @@ export default function TodayScreen() {
     [scheduledMedications, medicationEvents, now]
   );
 
-  // Urgency colors are looked up by render (not module-level constants)
-  // since they come from the active theme/palette — status-color and its
-  // paired text label (STATUS_LABEL/DOSE_STATUS_LABEL) are shown together
-  // everywhere below, never color alone.
-  const statusColor: Record<FeedStatus, string | undefined> = {
-    upcoming: undefined,
-    due_soon: theme.statusWarning,
-    due: theme.statusUrgent,
-    overdue: theme.statusCritical,
-  };
-  const doseStatusColor: Partial<Record<DoseSlotStatus, string>> = {
-    due: theme.statusUrgent,
-    missed: theme.statusWarning,
-  };
-
   if (!careRecipient) return null;
 
   const handleLogPreset = async (preset: FeedPreset) => {
@@ -440,71 +439,44 @@ export default function TodayScreen() {
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
         <ScrollView contentContainerStyle={styles.content}>
-          <View style={styles.header}>
-            <View style={styles.headerText}>
-              <ThemedText type="small" themeColor="textSecondary">
-                {getGreeting(now)}
-              </ThemedText>
-              <ThemedText type="subtitle" accessibilityRole="header">
-                Caring for {careRecipient.name}
-              </ThemedText>
-            </View>
-            <Avatar name={careRecipient.name} size={48} />
-          </View>
+          <ScreenHeader
+            eyebrow={getGreeting(now)}
+            title={`Caring for ${careRecipient.name}`}
+            right={<Avatar name={careRecipient.name} size={48} />}
+          />
 
           {loadFailed ? <LoadError hasOlderData={!isLoading} onRetry={refetch} /> : null}
 
           {/* Feeding is the hero card — the next-feed countdown is the
               highest-priority information on this screen. */}
-          <View
-            style={[
-              styles.heroCard,
-              { backgroundColor: theme.feedAccentSoft, borderColor: theme.border },
-            ]}
-          >
-            <View style={styles.cardHeaderRow}>
-              <Icon name="feed" size={22} color={theme.feedAccent} />
-              <ThemedText type="smallBold" style={{ color: theme.feedAccent }}>
-                Feeding
-              </ThemedText>
-            </View>
-
+          <CareCard category="feed" title="Feeding" emphasis>
             {isLoading ? null : isFeedStale ? (
               // Weeks of "overdue" would bury anything that is truly urgent,
               // and most likely means feeds just weren't being logged.
-              <View style={styles.heroStatusBlock}>
-                <ThemedText type="default">No recent feeds recorded</ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  Log a feed to restart the next-feed countdown.
-                </ThemedText>
-              </View>
+              <EmptyState
+                title="No recent feeds recorded"
+                description="Log a feed to restart the next-feed countdown."
+              />
             ) : nextFeedAt && status ? (
               <View style={styles.heroStatusBlock}>
-                <View style={styles.heroStatusLabelRow}>
-                  {status !== 'upcoming' ? (
-                    <Icon
-                      name="warning"
-                      size={16}
-                      color={statusColor[status] ?? theme.textSecondary}
-                    />
-                  ) : null}
+                {status === 'upcoming' ? (
                   <ThemedText type="default" themeColor="textSecondary">
                     {STATUS_LABEL[status]}
                   </ThemedText>
-                </View>
+                ) : (
+                  <StatusPill kind={FEED_STATUS_KIND[status]} label={STATUS_LABEL[status]} />
+                )}
                 {status !== 'due' ? (
                   <ThemedText
-                    type="title"
-                    style={statusColor[status] ? { color: statusColor[status] } : undefined}
+                    type="display"
+                    themeColor={status === 'overdue' ? 'statusCritical' : 'text'}
                   >
                     {formatDuration(Math.abs(nextFeedAt.getTime() - now.getTime()) / 60_000)}
                   </ThemedText>
                 ) : null}
               </View>
             ) : (
-              <ThemedText type="default" themeColor="textSecondary">
-                Log your first feed to start tracking.
-              </ThemedText>
+              <EmptyState title="Log your first feed to start tracking." />
             )}
 
             {latestFeed ? (
@@ -539,7 +511,7 @@ export default function TodayScreen() {
                 Add quick-log presets in Settings to log feeds with one tap.
               </ThemedText>
             ) : null}
-          </View>
+          </CareCard>
 
           <CareCard category="diaper" title="Diapers">
             {isLoading ? null : latestDiaper ? (
@@ -549,9 +521,7 @@ export default function TodayScreen() {
                 {recordedBy(latestDiaper.created_by)}
               </ThemedText>
             ) : (
-              <ThemedText type="small" themeColor="textSecondary">
-                No diaper changes recorded yet.
-              </ThemedText>
+              <EmptyState title="No diaper changes recorded yet." />
             )}
 
             {diaperErrorMessage ? (
@@ -568,17 +538,15 @@ export default function TodayScreen() {
                   disabled={loggingDiaperType !== null}
                   accessibilityRole="button"
                   accessibilityLabel={`Log ${DIAPER_TYPE_LABEL[type]} diaper change`}
-                  style={[styles.diaperActionButton, { backgroundColor: theme.backgroundElement }]}
+                  style={[
+                    styles.diaperActionButton,
+                    { borderColor: theme.borderStrong, borderRadius: controlRadius },
+                  ]}
                 >
                   {loggingDiaperType === type ? (
                     <ActivityIndicator color={theme.diaperAccent} />
                   ) : (
-                    <>
-                      <Icon name="diaper" size={22} color={theme.diaperAccent} />
-                      <ThemedText type="small" style={{ color: theme.diaperAccent }}>
-                        {DIAPER_TYPE_LABEL[type]}
-                      </ThemedText>
-                    </>
+                    <ThemedText type="smallBold">{DIAPER_TYPE_LABEL[type]}</ThemedText>
                   )}
                 </Pressable>
               ))}
@@ -593,28 +561,14 @@ export default function TodayScreen() {
             ) : null}
 
             {!isLoading && medications.length === 0 ? (
-              <View style={styles.emptyStateRow}>
-                <ThemedText type="small" themeColor="textSecondary" style={styles.emptyStateText}>
-                  No medications tracked yet.
-                </ThemedText>
-                <Link href="/settings/medications" asChild>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Add a medication"
-                    style={styles.addMedicationButton}
-                  >
-                    <Icon name="add" size={18} color={theme.medicationAccent} />
-                    <ThemedText type="smallBold" style={{ color: theme.medicationAccent }}>
-                      Add medication
-                    </ThemedText>
-                  </Pressable>
-                </Link>
-              </View>
+              <EmptyState title="No medications tracked yet.">
+                <TextLink href="/settings/medications" title="Add medication" />
+              </EmptyState>
             ) : null}
 
             {medicationSlotsByMedication.map(({ medication, slots }) => (
               <View key={medication.id} style={styles.medicationRow}>
-                <ThemedText type="default">
+                <ThemedText type="default" style={styles.itemTitle}>
                   {medication.name} · {medication.dosage}
                 </ThemedText>
 
@@ -626,42 +580,38 @@ export default function TodayScreen() {
 
                 {slots.map((slot) =>
                   slot.event ? (
-                    <ThemedText
-                      key={slot.scheduledFor.getTime()}
-                      type="small"
-                      themeColor="textSecondary"
-                    >
-                      {formatTime(slot.scheduledFor)} dose ·{' '}
-                      {slot.status === 'given' ? 'Given' : 'Skipped'}, recorded{' '}
-                      {formatTime(new Date(slot.event.given_at))}
-                      {recordedBy(slot.event.created_by)}
-                    </ThemedText>
+                    <View key={slot.scheduledFor.getTime()} style={styles.recordedDose}>
+                      <StatusPill
+                        kind={DOSE_STATUS_KIND[slot.status]}
+                        label={DOSE_STATUS_LABEL[slot.status]}
+                      />
+                      <ThemedText type="small" themeColor="textSecondary" style={styles.doseText}>
+                        {formatTime(slot.scheduledFor)} dose, recorded{' '}
+                        {formatTime(new Date(slot.event.given_at))}
+                        {recordedBy(slot.event.created_by)}
+                      </ThemedText>
+                    </View>
                   ) : null
                 )}
 
                 {openDoseSlots(slots).map((slot) => {
+                  // A dose that isn't due yet shouldn't invite a quick tap.
+                  const isUpcoming = slot.status === 'upcoming';
                   const doseKey = `${medication.id}:${slot.scheduledFor.getTime()}`;
                   const doseTime = formatTime(slot.scheduledFor);
                   return (
                     <View key={doseKey} style={styles.doseRow}>
-                      <View style={styles.doseStatusLabelRow}>
-                        {slot.status !== 'upcoming' ? (
-                          <Icon
-                            name="warning"
-                            size={14}
-                            color={doseStatusColor[slot.status] ?? theme.textSecondary}
-                          />
-                        ) : null}
-                        <ThemedText
-                          type="small"
-                          style={slot.status === 'due' ? { color: doseStatusColor.due } : undefined}
-                        >
-                          {doseTime} dose · {DOSE_STATUS_LABEL[slot.status]}
-                        </ThemedText>
+                      <View style={styles.doseHeader}>
+                        <ThemedText type="smallBold">{doseTime} dose</ThemedText>
+                        <StatusPill
+                          kind={DOSE_STATUS_KIND[slot.status]}
+                          label={DOSE_STATUS_LABEL[slot.status]}
+                        />
                       </View>
                       <View style={styles.presetRow}>
                         <PrimaryButton
                           title="Given"
+                          variant={isUpcoming ? 'secondary' : 'primary'}
                           accessibilityLabel={`Record ${doseTime} ${medication.name} as given`}
                           onPress={() => handleLogDose(medication.id, slot.scheduledFor, 'given')}
                           isLoading={loggingDoseKey === `${doseKey}:given`}
@@ -670,6 +620,7 @@ export default function TodayScreen() {
                         />
                         <PrimaryButton
                           title="Skip"
+                          variant="secondary"
                           accessibilityLabel={`Record ${doseTime} ${medication.name} as skipped`}
                           onPress={() => handleLogDose(medication.id, slot.scheduledFor, 'skipped')}
                           isLoading={loggingDoseKey === `${doseKey}:skipped`}
@@ -697,7 +648,7 @@ export default function TodayScreen() {
                   );
                 return (
                   <View key={medication.id} style={styles.medicationRow}>
-                    <ThemedText type="default">
+                    <ThemedText type="default" style={styles.itemTitle}>
                       {medication.name} · {medication.dosage}
                     </ThemedText>
                     <ThemedText type="small" themeColor="textSecondary">
@@ -708,6 +659,7 @@ export default function TodayScreen() {
                     </ThemedText>
                     <PrimaryButton
                       title="Log now"
+                      variant="secondary"
                       accessibilityLabel={`Record ${medication.name} as given now`}
                       onPress={() => handleLogPrn(medication.id)}
                       isLoading={loggingDoseKey === `${medication.id}:prn`}
@@ -721,59 +673,54 @@ export default function TodayScreen() {
 
           {showAppointment && nextAppointment && nextAppointmentAt ? (
             <CareCard category="appointment" title="Next appointment">
-              <ThemedText type="default">{nextAppointment.title}</ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">
-                {formatDayAndTime(nextAppointmentAt, now)}
-                {nextAppointment.provider ? ` · ${nextAppointment.provider}` : ''}
-                {nextAppointment.location ? ` · ${nextAppointment.location}` : ''}
-              </ThemedText>
+              <View style={styles.itemInfo}>
+                <ThemedText type="default" style={styles.itemTitle}>
+                  {nextAppointment.title}
+                </ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  {formatDayAndTime(nextAppointmentAt, now)}
+                  {nextAppointment.provider ? ` · ${nextAppointment.provider}` : ''}
+                  {nextAppointment.location ? ` · ${nextAppointment.location}` : ''}
+                </ThemedText>
+              </View>
             </CareCard>
           ) : null}
 
           <CareCard category="note" title="Care Notes">
             {isLoading ? null : latestNote ? (
-              <View style={styles.noteRow}>
-                <View style={styles.noteInfo}>
-                  <ThemedText type="default">
-                    {latestNote.is_notable ? '★ ' : ''}
-                    {latestNote.note}
-                  </ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    {latestNote.is_notable ? 'Notable · ' : ''}
-                    {formatTimeAgo(new Date(latestNote.created_at), now)}
-                    {recordedBy(latestNote.created_by)}
-                  </ThemedText>
-                </View>
+              <View style={styles.itemInfo}>
+                <ThemedText type="default">
+                  {latestNote.is_notable ? '★ ' : ''}
+                  {latestNote.note}
+                </ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  {latestNote.is_notable ? 'Notable · ' : ''}
+                  {formatTimeAgo(new Date(latestNote.created_at), now)}
+                  {recordedBy(latestNote.created_by)}
+                </ThemedText>
                 {session?.user?.id === latestNote.created_by ? (
                   <View style={styles.rowActions}>
-                    <Pressable
+                    <TextButton
+                      title="Edit"
                       onPress={() => startEditingNote(latestNote)}
-                      accessibilityRole="button"
                       accessibilityLabel="Edit note"
-                    >
-                      <ThemedText type="link">Edit</ThemedText>
-                    </Pressable>
-                    <Pressable
+                    />
+                    <TextButton
+                      title="Delete"
+                      destructive
                       onPress={() => handleDeleteNote(latestNote)}
-                      accessibilityRole="button"
                       accessibilityLabel="Delete note"
-                    >
-                      <ThemedText type="link" themeColor="statusCritical">
-                        Delete
-                      </ThemedText>
-                    </Pressable>
+                    />
                   </View>
                 ) : null}
               </View>
             ) : (
-              <ThemedText type="small" themeColor="textSecondary">
-                No notes yet.
-              </ThemedText>
+              <EmptyState title="No notes yet." />
             )}
 
             {otherImportantNotes.length > 0 ? (
-              <View style={styles.importantNotes}>
-                <ThemedText type="smallBold" themeColor="textSecondary">
+              <View style={[styles.importantNotes, { borderTopColor: theme.border }]}>
+                <ThemedText type="smallBold" themeColor="textSecondary" headingLevel={3}>
                   Earlier notable notes
                 </ThemedText>
                 {otherImportantNotes.map((note) => (
@@ -801,37 +748,27 @@ export default function TodayScreen() {
                 onChangeText={setNoteText}
                 multiline
               />
-              <View style={styles.prnRow}>
-                <ThemedText type="default">Notable</ThemedText>
-                <Switch
-                  value={noteIsNotable}
-                  onValueChange={setNoteIsNotable}
-                  accessibilityLabel="Notable"
-                />
-              </View>
+              <ToggleRow label="Notable" value={noteIsNotable} onValueChange={setNoteIsNotable} />
               <View style={styles.presetRow}>
                 <PrimaryButton
                   title={editingNoteId ? 'Save Changes' : 'Add Note'}
+                  variant="secondary"
                   onPress={handleSaveNote}
                   isLoading={isSavingNote}
                   style={styles.presetButton}
                 />
                 {editingNoteId ? (
-                  <Pressable
+                  <TextButton
+                    title="Cancel"
                     onPress={cancelEditingNote}
-                    accessibilityRole="button"
                     accessibilityLabel="Cancel editing note"
-                  >
-                    <ThemedText type="link">Cancel</ThemedText>
-                  </Pressable>
+                  />
                 ) : null}
               </View>
             </View>
           </CareCard>
 
-          <Link href="/timeline">
-            <ThemedText type="linkPrimary">See all recent activity</ThemedText>
-          </Link>
+          <TextLink href="/timeline" title="See all recent activity" />
         </ScrollView>
       </SafeAreaView>
     </ThemedView>
@@ -847,94 +784,63 @@ const styles = StyleSheet.create({
   },
   content: {
     ...WebContentColumn,
-    padding: Spacing.four,
-    gap: Spacing.four,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    padding: Spacing.three,
     gap: Spacing.three,
-  },
-  headerText: {
-    // Lets a long greeting wrap instead of pushing the avatar off-screen.
-    flex: 1,
-    gap: Spacing.half,
-  },
-  heroCard: {
-    borderRadius: Spacing.four,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: Spacing.four,
-    gap: Spacing.three,
-  },
-  cardHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
   },
   heroStatusBlock: {
     gap: Spacing.one,
   },
-  heroStatusLabelRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.one,
-  },
-  doseStatusLabelRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.one,
+  itemTitle: {
+    fontWeight: 600,
   },
   medicationRow: {
-    gap: Spacing.one,
+    gap: Spacing.two,
+  },
+  recordedDose: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
+  doseText: {
+    flex: 1,
   },
   doseRow: {
-    gap: Spacing.one,
-    marginTop: Spacing.one,
+    gap: Spacing.two,
+    marginTop: Spacing.two,
+  },
+  doseHeader: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.two,
   },
   diaperActionsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: Spacing.two,
   },
+  // Four across on the narrowest phones, wrapping if text is enlarged.
   diaperActionButton: {
-    minWidth: Spacing.touchTarget * 1.6,
-    minHeight: Spacing.touchTarget,
-    borderRadius: Spacing.three,
+    flexGrow: 1,
+    flexBasis: 0,
+    minWidth: 52,
+    minHeight: 48,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: Spacing.half,
-    paddingVertical: Spacing.two,
-    paddingHorizontal: Spacing.three,
   },
-  emptyStateRow: {
-    gap: Spacing.two,
-    alignItems: 'flex-start',
-  },
-  emptyStateText: {
-    flexShrink: 1,
-  },
-  addMedicationButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  itemInfo: {
     gap: Spacing.one,
-    minHeight: Spacing.touchTarget,
-  },
-  noteRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: Spacing.two,
-  },
-  noteInfo: {
-    flex: 1,
-    gap: Spacing.half,
   },
   rowActions: {
     flexDirection: 'row',
     gap: Spacing.three,
   },
   importantNotes: {
-    gap: Spacing.two,
+    gap: 12,
+    borderTopWidth: 1,
+    paddingTop: Spacing.three,
   },
   importantNote: {
     gap: Spacing.half,
@@ -942,17 +848,14 @@ const styles = StyleSheet.create({
   noteForm: {
     gap: Spacing.two,
   },
-  prnRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
   presetRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: Spacing.two,
   },
   presetButton: {
+    flexGrow: 1,
+    flexBasis: 0,
     minWidth: 100,
   },
 });

@@ -185,6 +185,25 @@ job to send them. That is the same server-side step described under
 
 ---
 
+## Appearance Settings Stay on One Device
+
+**What the limitation is:**
+Brightness, appearance style (Neutral, Masculine, Feminine) and colors are saved
+on the device, not the account. Someone who uses a phone and a browser sets each
+one separately, and clearing browser data resets them. Home screen widgets keep
+their own colors and don't follow the style.
+
+**Why it is acceptable for the MVP:**
+The app has no per-user profile table. Saving locally needs no migration, works
+offline, applies before sign-in, and never exposes one caregiver's choice to
+another.
+
+**What would change it:**
+A per-user profile table (or Supabase auth user metadata) that syncs the
+preference, with the device copy kept as the value used at startup.
+
+---
+
 ## Offline Support
 
 **What the limitation is:**

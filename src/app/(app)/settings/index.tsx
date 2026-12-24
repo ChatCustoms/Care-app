@@ -1,18 +1,19 @@
-import { Link, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ChipRow } from '@/components/chip-row';
-import { Icon } from '@/components/icon';
+import { CareCard } from '@/components/care-card';
 import { PrimaryButton } from '@/components/primary-button';
+import { ScreenHeader } from '@/components/screen-header';
+import { TextButton, TextLink } from '@/components/text-button';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { UnitSelector } from '@/components/unit-selector';
 import { WebAppNotice } from '@/components/web-app-notice';
 import { MAX_FEED_INTERVAL_MINUTES, MIN_FEED_INTERVAL_MINUTES } from '@/constants/feeding';
-import { PALETTE_LABEL, Palettes, PaletteId, Spacing, WebContentColumn } from '@/constants/theme';
+import { Spacing, WebContentColumn } from '@/constants/theme';
 import { useSession } from '@/features/auth/session-provider';
 import {
   createFeedPreset,
@@ -21,16 +22,8 @@ import {
   fetchFeedPresets,
 } from '@/features/feeds/api';
 import { useHousehold } from '@/features/households/household-provider';
-import { AppearanceMode, useThemeContext } from '@/features/theme/theme-provider';
+import { AppearanceCard } from '@/features/theme/appearance-card';
 import { FeedUnit } from '@/types';
-
-const APPEARANCE_OPTIONS: { key: AppearanceMode; label: string }[] = [
-  { key: 'system', label: 'System' },
-  { key: 'light', label: 'Light' },
-  { key: 'dark', label: 'Dark' },
-];
-
-const PALETTE_IDS = Object.keys(Palettes) as PaletteId[];
 
 export default function SettingsScreen() {
   const { session, signOut } = useSession();
@@ -42,8 +35,6 @@ export default function SettingsScreen() {
     refreshCaregivers,
     inviteCaregiver,
   } = useHousehold();
-  const { paletteId, setPaletteId, appearanceMode, setAppearanceMode, resolvedScheme, theme } =
-    useThemeContext();
   const [isSigningOut, setIsSigningOut] = useState(false);
 
   const [inviteEmail, setInviteEmail] = useState('');
@@ -151,56 +142,12 @@ export default function SettingsScreen() {
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
         <ScrollView contentContainerStyle={styles.content}>
-          <ThemedText type="title" accessibilityRole="header">
-            Settings
-          </ThemedText>
+          <ScreenHeader title="Settings" />
 
-          <ThemedView style={styles.section}>
-            <ThemedText type="smallBold" themeColor="textSecondary">
-              Appearance
-            </ThemedText>
-            <ChipRow
-              options={APPEARANCE_OPTIONS}
-              activeKey={appearanceMode}
-              onSelect={setAppearanceMode}
-            />
-            <View style={styles.paletteRow}>
-              {PALETTE_IDS.map((id) => {
-                const swatchTheme = Palettes[id][resolvedScheme];
-                const isSelected = id === paletteId;
-                return (
-                  <Pressable
-                    key={id}
-                    onPress={() => setPaletteId(id)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${PALETTE_LABEL[id]} palette${isSelected ? ', selected' : ''}`}
-                    style={styles.paletteOption}
-                  >
-                    <View
-                      style={[
-                        styles.paletteSwatch,
-                        { backgroundColor: swatchTheme.tint },
-                        isSelected && { borderColor: theme.text, borderWidth: 2 },
-                      ]}
-                    >
-                      {isSelected ? (
-                        <Icon name="check" size={18} color={swatchTheme.tintText} />
-                      ) : null}
-                    </View>
-                    <ThemedText type="small" themeColor="textSecondary">
-                      {PALETTE_LABEL[id]}
-                    </ThemedText>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </ThemedView>
+          <AppearanceCard />
 
           {household ? (
-            <ThemedView style={styles.section}>
-              <ThemedText type="smallBold" themeColor="textSecondary">
-                Household
-              </ThemedText>
+            <CareCard icon="today" title="Household">
               <ThemedText type="default">{household.name}</ThemedText>
               {careRecipient ? (
                 <ThemedText type="default">
@@ -208,15 +155,11 @@ export default function SettingsScreen() {
                   {careRecipient.date_of_birth ? ` (born ${careRecipient.date_of_birth})` : ''}
                 </ThemedText>
               ) : null}
-            </ThemedView>
+            </CareCard>
           ) : null}
 
           {household ? (
-            <ThemedView style={styles.section}>
-              <ThemedText type="smallBold" themeColor="textSecondary">
-                Caregivers
-              </ThemedText>
-
+            <CareCard icon="group" title="Caregivers">
               {caregivers.map((caregiver) => (
                 <ThemedText key={caregiver.user_id} type="default">
                   {caregiver.email} · {caregiver.role}
@@ -224,7 +167,7 @@ export default function SettingsScreen() {
                 </ThemedText>
               ))}
 
-              <ThemedView style={styles.addPresetForm}>
+              <View style={styles.addPresetForm}>
                 <TextField
                   label="Invite a caregiver by email"
                   value={inviteEmail}
@@ -242,16 +185,18 @@ export default function SettingsScreen() {
                     Invite sent.
                   </ThemedText>
                 ) : null}
-                <PrimaryButton title="Send Invite" onPress={handleInvite} isLoading={isInviting} />
-              </ThemedView>
-            </ThemedView>
+                <PrimaryButton
+                  title="Send Invite"
+                  variant="secondary"
+                  onPress={handleInvite}
+                  isLoading={isInviting}
+                />
+              </View>
+            </CareCard>
           ) : null}
 
           {careRecipient ? (
-            <ThemedView style={styles.section}>
-              <ThemedText type="smallBold" themeColor="textSecondary">
-                Feed interval
-              </ThemedText>
+            <CareCard category="feed" title="Feed interval">
               <TextField
                 label="Minutes between feeds"
                 value={intervalInput}
@@ -265,37 +210,31 @@ export default function SettingsScreen() {
               ) : null}
               <PrimaryButton
                 title="Save Interval"
+                variant="secondary"
                 onPress={handleSaveInterval}
                 isLoading={isSavingInterval}
               />
-            </ThemedView>
+            </CareCard>
           ) : null}
 
           {careRecipient ? (
-            <ThemedView style={styles.section}>
-              <ThemedText type="smallBold" themeColor="textSecondary">
-                Quick-log presets
-              </ThemedText>
-
+            <CareCard category="feed" title="Quick-log presets">
               {presets.map((preset) => (
-                <ThemedView key={preset.id} style={styles.presetRow}>
+                <View key={preset.id} style={styles.presetRow}>
                   <ThemedText type="default">
                     {preset.amount} {preset.unit}
                   </ThemedText>
-                  <Pressable
+                  <TextButton
+                    title={deletingPresetId === preset.id ? 'Removing…' : 'Remove'}
+                    destructive
                     onPress={() => handleDeletePreset(preset)}
                     disabled={deletingPresetId === preset.id}
-                    accessibilityRole="button"
                     accessibilityLabel={`Remove ${preset.amount} ${preset.unit} preset`}
-                  >
-                    <ThemedText type="link" themeColor="statusCritical">
-                      {deletingPresetId === preset.id ? 'Removing…' : 'Remove'}
-                    </ThemedText>
-                  </Pressable>
-                </ThemedView>
+                  />
+                </View>
               ))}
 
-              <ThemedView style={styles.addPresetForm}>
+              <View style={styles.addPresetForm}>
                 <TextField
                   label="Amount"
                   value={newAmount}
@@ -310,28 +249,27 @@ export default function SettingsScreen() {
                 ) : null}
                 <PrimaryButton
                   title="Add Preset"
+                  variant="secondary"
                   onPress={handleAddPreset}
                   isLoading={isAddingPreset}
                 />
-              </ThemedView>
-            </ThemedView>
+              </View>
+            </CareCard>
           ) : null}
 
           {careRecipient ? (
-            <ThemedView style={styles.section}>
-              <Link href="/settings/medications">
-                <ThemedText type="linkPrimary">Manage medications</ThemedText>
-              </Link>
-            </ThemedView>
+            <CareCard category="medication" title="Medications">
+              <TextLink href="/settings/medications" title="Manage medications" />
+            </CareCard>
           ) : null}
 
           <WebAppNotice />
 
           <PrimaryButton
             title="Sign Out"
+            variant="secondary"
             onPress={handleSignOut}
             isLoading={isSigningOut}
-            style={styles.signOutButton}
           />
         </ScrollView>
       </SafeAreaView>
@@ -348,30 +286,8 @@ const styles = StyleSheet.create({
   },
   content: {
     ...WebContentColumn,
-    padding: Spacing.four,
-    gap: Spacing.five,
-  },
-  section: {
-    gap: Spacing.two,
-  },
-  paletteRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+    padding: Spacing.three,
     gap: Spacing.three,
-    marginTop: Spacing.one,
-  },
-  paletteOption: {
-    alignItems: 'center',
-    gap: Spacing.one,
-    minWidth: Spacing.touchTarget,
-    minHeight: Spacing.touchTarget,
-  },
-  paletteSwatch: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   presetRow: {
     flexDirection: 'row',
@@ -379,10 +295,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   addPresetForm: {
-    gap: Spacing.two,
-    marginTop: Spacing.two,
-  },
-  signOutButton: {
-    marginTop: Spacing.three,
+    gap: 12,
   },
 });

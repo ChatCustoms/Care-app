@@ -1,13 +1,15 @@
-import { Link } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { CareCard } from '@/components/care-card';
 import { PrimaryButton } from '@/components/primary-button';
+import { ScreenHeader } from '@/components/screen-header';
+import { TextLink } from '@/components/text-button';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Spacing, WebContentColumn } from '@/constants/theme';
+import { Spacing, WebFormColumn } from '@/constants/theme';
 import { toCalmAuthMessage } from '@/features/auth/auth-error-messages';
 import { useSession } from '@/features/auth/session-provider';
 
@@ -42,15 +44,11 @@ export default function SignUpScreen() {
     return (
       <ThemedView style={styles.container}>
         <SafeAreaView style={styles.safeArea}>
-          <ThemedText type="title" accessibilityRole="header">
-            Check your email
-          </ThemedText>
+          <ScreenHeader eyebrow="Care App" title="Check your email" />
           <ThemedText type="default">
             We sent a confirmation link to {email.trim()}. Confirm your email, then sign in.
           </ThemedText>
-          <Link href="/sign-in">
-            <ThemedText type="link">Back to sign in</ThemedText>
-          </Link>
+          <TextLink href="/sign-in" title="Back to sign in" />
         </SafeAreaView>
       </ThemedView>
     );
@@ -59,11 +57,9 @@ export default function SignUpScreen() {
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
-        <ThemedText type="title" accessibilityRole="header">
-          Create Account
-        </ThemedText>
+        <ScreenHeader eyebrow="Care App" title="Create Account" />
 
-        <ThemedView style={styles.form}>
+        <CareCard>
           <TextField
             label="Email"
             value={email}
@@ -95,11 +91,9 @@ export default function SignUpScreen() {
             disabled={!canSubmit}
             isLoading={isSubmitting}
           />
-        </ThemedView>
+        </CareCard>
 
-        <Link href="/sign-in">
-          <ThemedText type="link">Already have an account? Sign in</ThemedText>
-        </Link>
+        <TextLink href="/sign-in" title="Already have an account? Sign in" />
       </SafeAreaView>
     </ThemedView>
   );
@@ -110,13 +104,10 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   safeArea: {
-    ...WebContentColumn,
+    ...WebFormColumn,
     flex: 1,
     justifyContent: 'center',
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-  },
-  form: {
+    paddingHorizontal: Spacing.three,
     gap: Spacing.three,
   },
 });

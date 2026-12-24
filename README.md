@@ -181,6 +181,17 @@ supabase/
 
 ---
 
+## Look and Feel
+
+- `src/constants/theme.ts`: color palettes, category colors and status colors.
+- `src/constants/appearance-style.ts`: the Neutral, Masculine and Feminine styles
+  (corner shape, heading typeface, card edge, title mark). A style may change how
+  something is drawn, never its content, layout, text size or meaning.
+- `src/components/`: build screens from `ScreenHeader`, `CareCard`, `StatusPill`,
+  `EmptyState`, `PrimaryButton` and `TextButton` rather than styling one-offs.
+- A dashed outline always means "nothing on record"; a solid status pill means
+  someone is needed now.
+
 ## Build Milestones
 
 | # | Milestone | Status |

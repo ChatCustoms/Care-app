@@ -1,24 +1,41 @@
 import { ActivityIndicator, Pressable, StyleSheet, type PressableProps } from 'react-native';
 
 import { Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { useAppearanceStyle, useTheme } from '@/hooks/use-theme';
 
 import { ThemedText } from './themed-text';
 
 export type PrimaryButtonProps = Omit<PressableProps, 'children'> & {
   title: string;
   isLoading?: boolean;
+  /** 'secondary' is outlined, for anything that isn't the main action nearby. */
+  variant?: 'primary' | 'secondary';
 };
 
-export function PrimaryButton({ title, isLoading, disabled, style, ...rest }: PrimaryButtonProps) {
+export function PrimaryButton({
+  title,
+  isLoading,
+  variant = 'primary',
+  disabled,
+  style,
+  ...rest
+}: PrimaryButtonProps) {
   const theme = useTheme();
+  const { controlRadius } = useAppearanceStyle();
+  const isPrimary = variant === 'primary';
+  const contentColor = isPrimary ? theme.tintText : theme.text;
   const isDisabled = disabled || isLoading;
 
   return (
     <Pressable
       style={(state) => [
         styles.button,
-        { backgroundColor: theme.tint },
+        {
+          borderRadius: controlRadius,
+          backgroundColor: isPrimary ? theme.tint : theme.surface,
+          borderColor: isPrimary ? theme.tint : theme.borderStrong,
+        },
+        state.pressed && styles.pressed,
         isDisabled && styles.disabled,
         typeof style === 'function' ? style(state) : style,
       ]}
@@ -27,9 +44,9 @@ export function PrimaryButton({ title, isLoading, disabled, style, ...rest }: Pr
       {...rest}
     >
       {isLoading ? (
-        <ActivityIndicator color={theme.tintText} />
+        <ActivityIndicator color={contentColor} />
       ) : (
-        <ThemedText type="smallBold" style={{ color: theme.tintText }}>
+        <ThemedText type="smallBold" style={[styles.title, { color: contentColor }]}>
           {title}
         </ThemedText>
       )}
@@ -39,11 +56,20 @@ export function PrimaryButton({ title, isLoading, disabled, style, ...rest }: Pr
 
 const styles = StyleSheet.create({
   button: {
-    borderRadius: Spacing.two,
-    paddingVertical: Spacing.three,
-    minHeight: Spacing.touchTarget,
+    borderWidth: 1,
+    paddingVertical: 12,
+    paddingHorizontal: Spacing.three,
+    minHeight: 48,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  title: {
+    fontSize: 16,
+    lineHeight: 22,
+    textAlign: 'center',
+  },
+  pressed: {
+    opacity: 0.8,
   },
   disabled: {
     opacity: 0.5,

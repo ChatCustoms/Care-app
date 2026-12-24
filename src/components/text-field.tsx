@@ -1,7 +1,7 @@
 import { StyleSheet, TextInput, type TextInputProps, View } from 'react-native';
 
 import { Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { useAppearanceStyle, useTheme } from '@/hooks/use-theme';
 
 import { ThemedText } from './themed-text';
 
@@ -12,6 +12,7 @@ export type TextFieldProps = TextInputProps & {
 
 export function TextField({ label, error, style, ...rest }: TextFieldProps) {
   const theme = useTheme();
+  const { controlRadius } = useAppearanceStyle();
 
   return (
     <View style={styles.container}>
@@ -21,7 +22,13 @@ export function TextField({ label, error, style, ...rest }: TextFieldProps) {
       <TextInput
         style={[
           styles.input,
-          { backgroundColor: theme.backgroundElement, color: theme.text },
+          {
+            backgroundColor: theme.background,
+            borderColor: theme.borderStrong,
+            borderRadius: controlRadius,
+            color: theme.text,
+          },
+          rest.multiline && styles.multiline,
           style,
         ]}
         placeholderTextColor={theme.textSecondary}
@@ -43,9 +50,14 @@ const styles = StyleSheet.create({
     gap: Spacing.one,
   },
   input: {
-    borderRadius: Spacing.two,
+    borderWidth: 1,
+    minHeight: 48,
     paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
+    paddingVertical: 12,
     fontSize: 16,
+  },
+  multiline: {
+    minHeight: 72,
+    textAlignVertical: 'top',
   },
 });

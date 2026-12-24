@@ -1,5 +1,6 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
+import { TextButton } from '@/components/text-button';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 
@@ -18,9 +19,7 @@ export function LoadError({ hasOlderData, onRetry }: LoadErrorProps) {
           ? "Couldn't refresh. What's shown may be out of date."
           : "Couldn't load care records. Please check your connection."}
       </ThemedText>
-      <Pressable onPress={onRetry} accessibilityRole="button" style={styles.retry}>
-        <ThemedText type="linkPrimary">Try again</ThemedText>
-      </Pressable>
+      <TextButton title="Try again" onPress={onRetry} />
     </View>
   );
 }
@@ -29,9 +28,5 @@ const styles = StyleSheet.create({
   container: {
     gap: Spacing.half,
     alignItems: 'flex-start',
-  },
-  retry: {
-    minHeight: Spacing.touchTarget,
-    justifyContent: 'center',
   },
 });

@@ -1,61 +1,78 @@
-import { StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
+import { StyleProp, StyleSheet, View, ViewProps, ViewStyle } from 'react-native';
 
-import { Icon, IconName } from '@/components/icon';
+import { IconName } from '@/components/icon';
+import { CareCategory, IconBadge } from '@/components/icon-badge';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
-
-export type CareCardCategory = 'feed' | 'diaper' | 'medication' | 'note' | 'appointment';
-
-const CATEGORY_ICON: Record<CareCardCategory, IconName> = {
-  feed: 'feed',
-  diaper: 'diaper',
-  medication: 'medication',
-  note: 'note',
-  appointment: 'appointment',
-};
+import { useAppearanceStyle, useTheme } from '@/hooks/use-theme';
 
 export type CareCardProps = {
-  category: CareCardCategory;
-  title: string;
+  /** Gives the card its category icon and color. Leave out for neutral cards. */
+  category?: CareCategory;
+  /** The icon for a card without a category. */
+  icon?: IconName;
+  title?: string;
+  /** Tints the whole card. For the one thing on a screen that matters most. */
+  emphasis?: boolean;
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
+  onLayout?: ViewProps['onLayout'];
 };
 
-// The shared "rounded, tinted, category-accented panel" shape reused for
-// every section on Today — one place to keep that visual language
-// consistent rather than one-off styling per section.
-export function CareCard({ category, title, children, style }: CareCardProps) {
+// The shared panel every section sits in, so that shape, edge and heading are
+// decided in one place and follow the appearance style.
+export function CareCard({
+  category,
+  icon,
+  title,
+  emphasis = false,
+  children,
+  style,
+  onLayout,
+}: CareCardProps) {
   const theme = useTheme();
-  const accent = theme[`${category}Accent`];
-  const accentSoft = theme[`${category}AccentSoft`];
+  const { cardRadius, cardBorderWidth, cardShadow } = useAppearanceStyle();
+  const isTinted = emphasis && category !== undefined;
 
   return (
-    <View style={[styles.card, { backgroundColor: accentSoft, borderColor: theme.border }, style]}>
-      <View style={styles.header}>
-        <Icon name={CATEGORY_ICON[category]} size={20} color={accent} />
-        <ThemedText type="smallBold" style={{ color: accent }}>
-          {title}
-        </ThemedText>
-      </View>
-      <View style={styles.content}>{children}</View>
+    <View
+      onLayout={onLayout}
+      style={[
+        styles.card,
+        {
+          borderRadius: cardRadius,
+          borderWidth: cardBorderWidth,
+          borderColor: theme.border,
+          boxShadow: cardShadow,
+          backgroundColor: isTinted ? theme[`${category}AccentSoft`] : theme.surface,
+        },
+        style,
+      ]}
+    >
+      {title ? (
+        <View style={styles.header}>
+          <IconBadge category={category} icon={icon} onTint={isTinted} />
+          <ThemedText type="heading" headingLevel={2} style={styles.title}>
+            {title}
+          </ThemedText>
+        </View>
+      ) : null}
+      {children}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: Spacing.four,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: Spacing.four,
+    padding: 18,
     gap: Spacing.three,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.two,
+    gap: 12,
   },
-  content: {
-    gap: Spacing.two,
+  title: {
+    flex: 1,
   },
 });

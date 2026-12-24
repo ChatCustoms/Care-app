@@ -1,11 +1,17 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { CareCard } from '@/components/care-card';
 import { ChipRow } from '@/components/chip-row';
+import { EmptyState } from '@/components/empty-state';
 import { LoadError } from '@/components/load-error';
 import { PrimaryButton } from '@/components/primary-button';
+import { ScreenHeader } from '@/components/screen-header';
+import { Stat } from '@/components/stat';
+import { StatusPill } from '@/components/status-pill';
+import { TextButton } from '@/components/text-button';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing, WebContentColumn } from '@/constants/theme';
@@ -29,7 +35,7 @@ import {
 } from '@/features/summary/logic';
 import { formatDuration, formatShortDate, pluralize, startOfRange } from '@/lib/dates/format';
 import { shareText } from '@/services/share/share-text';
-import { useTheme } from '@/hooks/use-theme';
+import { useAppearanceStyle, useTheme } from '@/hooks/use-theme';
 import { DiaperType } from '@/types';
 
 const RANGE_OPTIONS: { key: number; label: string }[] = [
@@ -50,8 +56,31 @@ type LoadedSummary = {
   totalNoteCount: number;
 };
 
+// The same counts as describeMedicationSummary puts in the shared text.
+function MedicationCounts({ summary }: { summary: MedicationSummary }) {
+  if (summary.isPrn || summary.givenCount + summary.skippedCount + summary.notRecordedCount === 0) {
+    return (
+      <ThemedText type="small" themeColor="textSecondary">
+        {describeMedicationSummary(summary)}
+      </ThemedText>
+    );
+  }
+  return (
+    <View style={styles.pills}>
+      <StatusPill kind="recorded" label={`${summary.givenCount} given`} />
+      {summary.skippedCount > 0 ? (
+        <StatusPill kind="skipped" label={`${summary.skippedCount} skipped`} />
+      ) : null}
+      {summary.notRecordedCount > 0 ? (
+        <StatusPill kind="notRecorded" label={`${summary.notRecordedCount} not recorded`} />
+      ) : null}
+    </View>
+  );
+}
+
 export default function SummaryScreen() {
   const theme = useTheme();
+  const { controlRadius } = useAppearanceStyle();
   const { careRecipient } = useHousehold();
   const [rangeDays, setRangeDays] = useState(7);
   const [summary, setSummary] = useState<LoadedSummary | null>(null);
@@ -161,13 +190,7 @@ export default function SummaryScreen() {
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
         <ScrollView ref={scrollRef} contentContainerStyle={styles.content}>
-          <ThemedText type="title" accessibilityRole="header">
-            Summary
-          </ThemedText>
-
-          <ThemedText type="default" themeColor="textSecondary">
-            {careRecipient.name} · {rangeLabel}
-          </ThemedText>
+          <ScreenHeader title="Summary" subtitle={`${careRecipient.name} · ${rangeLabel}`} />
 
           <ChipRow options={RANGE_OPTIONS} activeKey={rangeDays} onSelect={handleSelectRange} />
 
@@ -180,18 +203,14 @@ export default function SummaryScreen() {
 
           {!summary ? null : (
             <>
-              <ThemedView style={styles.section}>
-                <ThemedText type="smallBold" themeColor="textSecondary">
-                  Feeds
-                </ThemedText>
+              <CareCard category="feed" title="Feeds">
                 {summary.feedSummary.totalCount === 0 ? (
-                  <ThemedText type="small" themeColor="textSecondary">
-                    No feeds recorded.
-                  </ThemedText>
+                  <EmptyState title="No feeds recorded." />
                 ) : (
                   <>
                     <ThemedText type="default">
-                      {pluralize(summary.feedSummary.totalCount, 'feed')} recorded
+                      <ThemedText type="figure">{summary.feedSummary.totalCount}</ThemedText>{' '}
+                      {summary.feedSummary.totalCount === 1 ? 'feed' : 'feeds'} recorded
                     </ThemedText>
                     {Object.entries(summary.feedSummary.totalsByUnit).map(([unit, totals]) =>
                       totals ? (
@@ -208,38 +227,32 @@ export default function SummaryScreen() {
                     ) : null}
                   </>
                 )}
-              </ThemedView>
+              </CareCard>
 
-              <ThemedView style={styles.section}>
-                <ThemedText type="smallBold" themeColor="textSecondary">
-                  Diapers
-                </ThemedText>
-                {(Object.keys(summary.diaperSummary) as DiaperType[]).map((type) => (
-                  <ThemedText key={type} type="small" themeColor="textSecondary">
-                    {DIAPER_TYPE_LABEL[type]}: {summary.diaperSummary[type]}
-                  </ThemedText>
-                ))}
-              </ThemedView>
+              <CareCard category="diaper" title="Diapers">
+                <View style={styles.stats}>
+                  {(Object.keys(summary.diaperSummary) as DiaperType[]).map((type) => (
+                    <Stat
+                      key={type}
+                      label={DIAPER_TYPE_LABEL[type]}
+                      value={summary.diaperSummary[type]}
+                    />
+                  ))}
+                </View>
+              </CareCard>
 
-              <ThemedView style={styles.section}>
-                <ThemedText type="smallBold" themeColor="textSecondary">
-                  Medications
-                </ThemedText>
+              <CareCard category="medication" title="Medications">
                 {summary.medicationSummaries.length === 0 ? (
-                  <ThemedText type="small" themeColor="textSecondary">
-                    No medications tracked.
-                  </ThemedText>
+                  <EmptyState title="No medications tracked." />
                 ) : (
                   summary.medicationSummaries.map((medication) => (
-                    <ThemedView key={medication.medicationId} style={styles.medicationRow}>
+                    <View key={medication.medicationId} style={styles.medicationRow}>
                       <ThemedText type="default">
                         {medication.name} · {medication.dosage}
                         {medication.isRemoved ? ' (no longer tracked)' : ''}
                       </ThemedText>
-                      <ThemedText type="small" themeColor="textSecondary">
-                        {describeMedicationSummary(medication)}
-                      </ThemedText>
-                    </ThemedView>
+                      <MedicationCounts summary={medication} />
+                    </View>
                   ))
                 )}
                 {hasUnrecordedDoses(summary.medicationSummaries) ? (
@@ -247,19 +260,14 @@ export default function SummaryScreen() {
                     {NOT_RECORDED_EXPLANATION}
                   </ThemedText>
                 ) : null}
-              </ThemedView>
+              </CareCard>
 
-              <ThemedView style={styles.section}>
-                <ThemedText type="smallBold" themeColor="textSecondary">
-                  Notable Notes
-                </ThemedText>
+              <CareCard category="note" title="Notable Notes">
                 {summary.notableNotes.length === 0 ? (
-                  <ThemedText type="small" themeColor="textSecondary">
-                    No notable notes recorded.
-                  </ThemedText>
+                  <EmptyState title="No notable notes recorded." />
                 ) : (
                   summary.notableNotes.map((note) => (
-                    <ThemedText key={note.id} type="small">
+                    <ThemedText key={note.id} type="default">
                       ★ {note.note}
                     </ThemedText>
                   ))
@@ -268,37 +276,37 @@ export default function SummaryScreen() {
                   {pluralize(summary.totalNoteCount, 'note')} recorded,{' '}
                   {summary.notableNotes.length} notable
                 </ThemedText>
-              </ThemedView>
+              </CareCard>
 
               {isPreviewing ? (
-                <View
-                  style={[styles.preview, { borderColor: theme.border }]}
+                <CareCard
+                  icon="share"
+                  title="Review before sharing"
                   onLayout={(event) =>
                     scrollRef.current?.scrollTo({ y: event.nativeEvent.layout.y, animated: true })
                   }
                 >
-                  <ThemedText type="smallBold" accessibilityRole="header">
-                    Review before sharing
-                  </ThemedText>
                   <ThemedText type="small" themeColor="textSecondary">
                     This includes: {sensitiveContents.join('; ')}. Share it only with people who
                     should see it.
                   </ThemedText>
-                  <View style={[styles.previewText, { backgroundColor: theme.backgroundElement }]}>
+                  <View
+                    style={[
+                      styles.previewText,
+                      { backgroundColor: theme.backgroundElement, borderRadius: controlRadius },
+                    ]}
+                  >
                     <ThemedText type="small" selectable>
                       {shareableText}
                     </ThemedText>
                   </View>
                   <PrimaryButton title="Share This Summary" onPress={handleShare} />
-                  <Pressable
+                  <TextButton
+                    title="Cancel"
                     onPress={() => setIsPreviewing(false)}
-                    accessibilityRole="button"
                     accessibilityLabel="Cancel sharing"
-                    style={styles.cancelButton}
-                  >
-                    <ThemedText type="link">Cancel</ThemedText>
-                  </Pressable>
-                </View>
+                  />
+                </CareCard>
               ) : (
                 <PrimaryButton
                   title="Share Summary"
@@ -307,7 +315,6 @@ export default function SummaryScreen() {
                     setShareMessage(null);
                     setIsPreviewing(true);
                   }}
-                  style={styles.shareButton}
                 />
               )}
               {shareMessage ? (
@@ -336,33 +343,23 @@ const styles = StyleSheet.create({
   },
   content: {
     ...WebContentColumn,
-    padding: Spacing.four,
+    padding: Spacing.three,
     gap: Spacing.three,
   },
-  section: {
-    gap: Spacing.one,
+  stats: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.two,
+  },
+  pills: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
   },
   medicationRow: {
-    gap: Spacing.half,
-    marginTop: Spacing.one,
-  },
-  preview: {
-    borderWidth: 1,
-    borderRadius: Spacing.three,
-    padding: Spacing.three,
-    gap: Spacing.three,
-    marginTop: Spacing.two,
+    gap: 6,
   },
   previewText: {
-    borderRadius: Spacing.two,
     padding: Spacing.three,
-  },
-  cancelButton: {
-    alignSelf: 'center',
-    minHeight: Spacing.touchTarget,
-    justifyContent: 'center',
-  },
-  shareButton: {
-    marginTop: Spacing.two,
   },
 });
