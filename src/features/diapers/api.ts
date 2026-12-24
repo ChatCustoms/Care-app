@@ -11,6 +11,7 @@ export async function fetchLatestDiaper(careRecipientId: string): Promise<Diaper
     .from('diapers')
     .select('*')
     .eq('care_recipient_id', careRecipientId)
+    .is('removed_at', null)
     .order('changed_at', { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -24,6 +25,7 @@ export async function fetchDiapersSince(careRecipientId: string, since: Date): P
     .from('diapers')
     .select('*')
     .eq('care_recipient_id', careRecipientId)
+    .is('removed_at', null)
     .gte('changed_at', since.toISOString())
     .order('changed_at', { ascending: false });
 
@@ -47,4 +49,29 @@ export async function createDiaperChange(
     .single();
 
   return { data, error };
+}
+
+export async function updateDiaperChange(
+  id: string,
+  type: DiaperType,
+  changedAt: Date
+): Promise<{ error: PostgrestError | null }> {
+  const { error } = await supabase
+    .from('diapers')
+    .update({ type, changed_at: changedAt.toISOString() })
+    .eq('id', id)
+    .select('id')
+    .single();
+  return { error };
+}
+
+/** Hides the record. The database sets the real time of removal. */
+export async function removeDiaperChange(id: string): Promise<{ error: PostgrestError | null }> {
+  const { error } = await supabase
+    .from('diapers')
+    .update({ removed_at: new Date().toISOString() })
+    .eq('id', id)
+    .select('id')
+    .single();
+  return { error };
 }

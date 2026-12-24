@@ -41,6 +41,8 @@ type FeedRow = {
   fed_at: string;
   created_by: string;
   created_at: string;
+  edited_at: string | null;
+  removed_at: string | null;
 };
 
 type FeedPresetRow = {
@@ -75,6 +77,8 @@ type DiaperRow = {
   changed_at: string;
   created_by: string;
   created_at: string;
+  edited_at: string | null;
+  removed_at: string | null;
 };
 
 // Postgres `time[]` comes back from supabase-js as a plain string array
@@ -99,6 +103,8 @@ type MedicationEventRow = {
   given_at: string;
   created_by: string;
   created_at: string;
+  edited_at: string | null;
+  removed_at: string | null;
 };
 
 type CareNoteRow = {
