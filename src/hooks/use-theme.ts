@@ -1,3 +1,4 @@
+import { AppearanceStyle } from '@/constants/appearance-style';
 import { ThemeTokens } from '@/constants/theme';
 import { useThemeContext } from '@/features/theme/theme-provider';
 
@@ -8,4 +9,9 @@ import { useThemeContext } from '@/features/theme/theme-provider';
  */
 export function useTheme(): ThemeTokens {
   return useThemeContext().theme;
+}
+
+/** Shape and heading tokens for the chosen appearance style. */
+export function useAppearanceStyle(): AppearanceStyle {
+  return useThemeContext().appearanceStyle;
 }

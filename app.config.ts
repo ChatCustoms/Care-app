@@ -1,4 +1,19 @@
 import { ConfigContext, ExpoConfig } from 'expo/config';
+import { ConfigPlugin, withEntitlementsPlist } from 'expo/config-plugins';
+
+// expo-notifications unconditionally adds the 'aps-environment' (Push
+// Notifications) entitlement, purely because the module supports remote
+// push — even though this app only ever schedules local notifications (see
+// KNOWN_LIMITATIONS.md: "no push infrastructure in MVP"). Free Apple
+// Developer "Personal Team" accounts cannot provision that capability at
+// all, which blocks every build. Removing it has no effect on local
+// notification scheduling, which doesn't use APNs. Must run after
+// 'expo-notifications' in the plugins array below.
+const withoutPushEntitlement: ConfigPlugin = (config) =>
+  withEntitlementsPlist(config, (config) => {
+    delete config.modResults['aps-environment'];
+    return config;
+  });
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
@@ -12,6 +27,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ios: {
     icon: './assets/expo.icon',
     bundleIdentifier: 'com.stephanochatham.careapp',
+    // Personal Team (free Apple ID, no paid Developer Program) — needed for
+    // the widget's App Group entitlement to provision on a real device.
+    appleTeamId: 'THALR8ZTA3',
     // supportsTablet: false — this is a phone-first caregiving app.
     supportsTablet: false,
     // App Group for the widget extension (Milestone 12) to share
@@ -39,6 +57,12 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   plugins: [
     'expo-router',
     'expo-secure-store',
+    // Mods that touch the same file (entitlements, here) run in *reverse*
+    // plugins-array order — last registered runs first. This has to be
+    // listed before 'expo-notifications' so it actually executes after it.
+    // @expo/config-plugins accepts a plugin function directly at runtime;
+    // ExpoConfig['plugins'] just doesn't type that case.
+    withoutPushEntitlement as unknown as string,
     'expo-notifications',
     '@bacons/apple-targets',
     './modules/expo-widget-module/app.plugin.js',

@@ -2,11 +2,13 @@ import { useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { CareCard } from '@/components/care-card';
 import { PrimaryButton } from '@/components/primary-button';
+import { ScreenHeader } from '@/components/screen-header';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Spacing } from '@/constants/theme';
+import { Spacing, WebFormColumn } from '@/constants/theme';
 import { useHousehold } from '@/features/households/household-provider';
 
 const DATE_OF_BIRTH_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -57,12 +59,13 @@ export default function OnboardingScreen() {
     return (
       <ThemedView style={styles.container}>
         <SafeAreaView style={styles.safeArea}>
-          <ThemedText type="title">Create Your Household</ThemedText>
-          <ThemedText type="default" themeColor="textSecondary">
-            Give your household a name. You can add other caregivers later.
-          </ThemedText>
+          <ScreenHeader
+            eyebrow="Care App"
+            title="Create Your Household"
+            subtitle="Give your household a name. You can add other caregivers later."
+          />
 
-          <ThemedView style={styles.form}>
+          <CareCard>
             <TextField
               label="Household name"
               value={householdName}
@@ -79,7 +82,7 @@ export default function OnboardingScreen() {
               disabled={householdName.trim().length === 0 || isSubmitting}
               isLoading={isSubmitting}
             />
-          </ThemedView>
+          </CareCard>
         </SafeAreaView>
       </ThemedView>
     );
@@ -88,12 +91,13 @@ export default function OnboardingScreen() {
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
-        <ThemedText type="title">Add a Care Recipient</ThemedText>
-        <ThemedText type="default" themeColor="textSecondary">
-          Who will you be caring for?
-        </ThemedText>
+        <ScreenHeader
+          eyebrow="Care App"
+          title="Add a Care Recipient"
+          subtitle="Who will you be caring for?"
+        />
 
-        <ThemedView style={styles.form}>
+        <CareCard>
           <TextField label="Name" value={recipientName} onChangeText={setRecipientName} />
           <TextField
             label="Date of birth (YYYY-MM-DD, optional)"
@@ -112,7 +116,7 @@ export default function OnboardingScreen() {
             disabled={recipientName.trim().length === 0 || isSubmitting}
             isLoading={isSubmitting}
           />
-        </ThemedView>
+        </CareCard>
       </SafeAreaView>
     </ThemedView>
   );
@@ -123,12 +127,10 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   safeArea: {
+    ...WebFormColumn,
     flex: 1,
     justifyContent: 'center',
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-  },
-  form: {
+    paddingHorizontal: Spacing.three,
     gap: Spacing.three,
   },
 });

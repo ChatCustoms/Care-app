@@ -17,8 +17,8 @@ export async function fetchAppointments(careRecipientId: string): Promise<Appoin
   return data;
 }
 
-// Bounded to a lookahead window (not just "status = scheduled") — used only
-// by the notification reconcile hook. Unlike medication doses (naturally
+// Bounded to a lookahead window (not just "status = scheduled") — used by the
+// notification reconcile hook and Today's "Next appointment" card. Unlike medication doses (naturally
 // bounded to "today"), appointments have no natural bound, and iOS caps
 // pending local notifications at 64 system-wide — see KNOWN_LIMITATIONS.md.
 export async function fetchUpcomingAppointmentsForReminders(

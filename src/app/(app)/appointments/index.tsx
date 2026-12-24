@@ -1,6 +1,6 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
@@ -11,17 +11,25 @@ import {
   updateAppointment,
 } from '@/features/appointments/api';
 import {
-  APPOINTMENT_STATUS_LABEL,
   combineDateAndTime,
+  describePastStatus,
   groupAppointments,
 } from '@/features/appointments/logic';
+import { CareCard } from '@/components/care-card';
 import { ChipRow } from '@/components/chip-row';
+import { EmptyState } from '@/components/empty-state';
+import { LoadError } from '@/components/load-error';
 import { PrimaryButton } from '@/components/primary-button';
+import { ScreenHeader } from '@/components/screen-header';
+import { StatusPill, StatusPillKind } from '@/components/status-pill';
+import { TextButton } from '@/components/text-button';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Spacing } from '@/constants/theme';
+import { Spacing, WebContentColumn } from '@/constants/theme';
 import { useHousehold } from '@/features/households/household-provider';
+import { useAppearanceStyle, useTheme } from '@/hooks/use-theme';
+import { formatDayAndTime } from '@/lib/dates/format';
 import { AppointmentStatus } from '@/types';
 
 const STATUS_OPTIONS: { key: AppointmentStatus; label: string }[] = [
@@ -29,6 +37,14 @@ const STATUS_OPTIONS: { key: AppointmentStatus; label: string }[] = [
   { key: 'completed', label: 'Completed' },
   { key: 'cancelled', label: 'Cancelled' },
 ];
+
+// An appointment whose time passed with nothing noted looks like any other
+// missing record.
+const PAST_STATUS_KIND: Record<AppointmentStatus, StatusPillKind> = {
+  scheduled: 'notRecorded',
+  completed: 'recorded',
+  cancelled: 'skipped',
+};
 
 function pad(n: number): string {
   return String(n).padStart(2, '0');
@@ -42,17 +58,37 @@ function timeInputValue(date: Date): string {
   return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-function formatAppointmentDateTime(date: Date): string {
-  return `${date.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })} · ${date.toLocaleTimeString(
-    [],
-    { hour: 'numeric', minute: '2-digit' }
-  )}`;
+// A quick visual anchor for scanning. The full date is written out beside it,
+// so this is hidden from screen readers.
+function DateTile({ date, isPast = false }: { date: Date; isPast?: boolean }) {
+  const theme = useTheme();
+  const { badgeRadius } = useAppearanceStyle();
+  return (
+    <View
+      style={[
+        styles.dateTile,
+        {
+          backgroundColor: isPast ? theme.backgroundElement : theme.appointmentAccentSoft,
+          borderRadius: badgeRadius,
+        },
+      ]}
+      aria-hidden
+    >
+      <ThemedText type="smallBold" style={styles.dateTileMonth}>
+        {date.toLocaleDateString([], { month: 'short' })}
+      </ThemedText>
+      <ThemedText type="figure" style={styles.dateTileDay}>
+        {date.getDate()}
+      </ThemedText>
+    </View>
+  );
 }
 
 export default function AppointmentsScreen() {
   const { careRecipient } = useHousehold();
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
@@ -68,9 +104,14 @@ export default function AppointmentsScreen() {
 
   const refetch = useCallback(async () => {
     if (!careRecipient) return;
-    setIsLoading(true);
-    setAppointments(await fetchAppointments(careRecipient.id));
-    setIsLoading(false);
+    try {
+      setAppointments(await fetchAppointments(careRecipient.id));
+      setLoadFailed(false);
+      setIsLoading(false);
+    } catch (error) {
+      console.warn('Failed to load appointments', error);
+      setLoadFailed(true);
+    }
   }, [careRecipient]);
 
   useFocusEffect(
@@ -160,93 +201,84 @@ export default function AppointmentsScreen() {
 
   if (!careRecipient) return null;
 
-  const { upcoming, past } = groupAppointments(appointments, new Date());
+  const now = new Date();
+  const { upcoming, past } = groupAppointments(appointments, now);
 
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
         <ScrollView contentContainerStyle={styles.content}>
-          <ThemedText type="title">Appointments</ThemedText>
+          <ScreenHeader title="Appointments" subtitle={`For ${careRecipient.name}`} />
 
-          <ThemedView style={styles.section}>
-            <ThemedText type="smallBold" themeColor="textSecondary">
-              Upcoming
-            </ThemedText>
+          {loadFailed ? <LoadError hasOlderData={!isLoading} onRetry={refetch} /> : null}
+
+          <CareCard category="appointment" title="Upcoming">
             {!isLoading && upcoming.length === 0 ? (
-              <ThemedText type="small" themeColor="textSecondary">
-                No upcoming appointments.
-              </ThemedText>
+              <EmptyState title="No upcoming appointments." />
             ) : null}
             {upcoming.map((appointment) => (
-              <ThemedView key={appointment.id} style={styles.appointmentRow}>
-                <ThemedView style={styles.appointmentInfo}>
-                  <ThemedText type="default">{appointment.title}</ThemedText>
+              <View key={appointment.id} style={styles.appointmentRow}>
+                <DateTile date={new Date(appointment.scheduled_at)} />
+                <View style={styles.appointmentInfo}>
+                  <ThemedText type="default" style={styles.appointmentTitle}>
+                    {appointment.title}
+                  </ThemedText>
                   <ThemedText type="small" themeColor="textSecondary">
-                    {formatAppointmentDateTime(new Date(appointment.scheduled_at))}
+                    {formatDayAndTime(new Date(appointment.scheduled_at), now)}
                     {appointment.provider ? ` · ${appointment.provider}` : ''}
                     {appointment.location ? ` · ${appointment.location}` : ''}
                   </ThemedText>
-                </ThemedView>
-                <ThemedView style={styles.rowActions}>
-                  <Pressable
-                    onPress={() => startEditing(appointment)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Edit ${appointment.title}`}
-                  >
-                    <ThemedText type="link">Edit</ThemedText>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => handleCancel(appointment)}
-                    disabled={cancellingId === appointment.id}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Cancel ${appointment.title}`}
-                  >
-                    <ThemedText type="link" themeColor="statusCritical">
-                      {cancellingId === appointment.id ? 'Cancelling…' : 'Cancel'}
-                    </ThemedText>
-                  </Pressable>
-                </ThemedView>
-              </ThemedView>
+                  <View style={styles.rowActions}>
+                    <TextButton
+                      title="Edit"
+                      onPress={() => startEditing(appointment)}
+                      accessibilityLabel={`Edit ${appointment.title}`}
+                    />
+                    <TextButton
+                      title={cancellingId === appointment.id ? 'Cancelling…' : 'Cancel'}
+                      destructive
+                      onPress={() => handleCancel(appointment)}
+                      disabled={cancellingId === appointment.id}
+                      accessibilityLabel={`Cancel ${appointment.title}`}
+                    />
+                  </View>
+                </View>
+              </View>
             ))}
-          </ThemedView>
+          </CareCard>
 
-          <ThemedView style={styles.section}>
-            <ThemedText type="smallBold" themeColor="textSecondary">
-              Past
-            </ThemedText>
+          <CareCard icon="timeline" title="Past and cancelled">
             {!isLoading && past.length === 0 ? (
-              <ThemedText type="small" themeColor="textSecondary">
-                No past appointments.
-              </ThemedText>
+              <EmptyState title="No past or cancelled appointments." />
             ) : null}
             {past.map((appointment) => (
-              <ThemedView key={appointment.id} style={styles.appointmentRow}>
-                <ThemedView style={styles.appointmentInfo}>
-                  <ThemedText type="default">{appointment.title}</ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    {formatAppointmentDateTime(new Date(appointment.scheduled_at))} ·{' '}
-                    {APPOINTMENT_STATUS_LABEL[appointment.status as AppointmentStatus]}
+              <View key={appointment.id} style={styles.appointmentRow}>
+                <DateTile date={new Date(appointment.scheduled_at)} isPast />
+                <View style={styles.appointmentInfo}>
+                  <ThemedText type="default" style={styles.appointmentTitle}>
+                    {appointment.title}
                   </ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {formatDayAndTime(new Date(appointment.scheduled_at), now)}
+                  </ThemedText>
+                  <StatusPill
+                    kind={PAST_STATUS_KIND[appointment.status as AppointmentStatus]}
+                    label={describePastStatus(appointment.status as AppointmentStatus)}
+                  />
                   {appointment.notes ? (
                     <ThemedText type="small">{appointment.notes}</ThemedText>
                   ) : null}
-                </ThemedView>
-                <Pressable
-                  onPress={() => startEditing(appointment)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Edit ${appointment.title}`}
-                >
-                  <ThemedText type="link">Edit</ThemedText>
-                </Pressable>
-              </ThemedView>
+                  <TextButton
+                    title="Edit"
+                    onPress={() => startEditing(appointment)}
+                    accessibilityLabel={`Edit ${appointment.title}`}
+                  />
+                </View>
+              </View>
             ))}
-          </ThemedView>
+          </CareCard>
 
-          <ThemedView style={styles.form}>
-            <ThemedText type="smallBold" themeColor="textSecondary">
-              {editingId ? 'Edit appointment' : 'Add an appointment'}
-            </ThemedText>
-
+          <CareCard icon="add" title={editingId ? 'Edit appointment' : 'Add an appointment'}>
             <TextField label="Title" value={title} onChangeText={setTitle} />
             <TextField
               label="Provider (optional)"
@@ -255,32 +287,32 @@ export default function AppointmentsScreen() {
               placeholder="e.g. Dr. Patel"
             />
             <TextField label="Location (optional)" value={location} onChangeText={setLocation} />
-            <ThemedView style={styles.dateTimeRow}>
-              <ThemedView style={styles.dateTimeField}>
+            <View style={styles.dateTimeRow}>
+              <View style={styles.dateTimeField}>
                 <TextField
                   label="Date (YYYY-MM-DD)"
                   value={dateStr}
                   onChangeText={setDateStr}
                   keyboardType="numbers-and-punctuation"
                 />
-              </ThemedView>
-              <ThemedView style={styles.dateTimeField}>
+              </View>
+              <View style={styles.dateTimeField}>
                 <TextField
                   label="Time (HH:MM)"
                   value={timeStr}
                   onChangeText={setTimeStr}
                   keyboardType="numbers-and-punctuation"
                 />
-              </ThemedView>
-            </ThemedView>
+              </View>
+            </View>
 
             {editingId ? (
-              <ThemedView style={styles.statusSection}>
+              <View style={styles.statusSection}>
                 <ThemedText type="smallBold" themeColor="textSecondary">
                   Status
                 </ThemedText>
                 <ChipRow options={STATUS_OPTIONS} activeKey={status} onSelect={setStatus} />
-              </ThemedView>
+              </View>
             ) : null}
 
             <TextField
@@ -302,15 +334,13 @@ export default function AppointmentsScreen() {
               isLoading={isSaving}
             />
             {editingId ? (
-              <Pressable
+              <TextButton
+                title="Cancel editing"
                 onPress={resetForm}
-                accessibilityRole="button"
                 accessibilityLabel="Cancel editing"
-              >
-                <ThemedText type="link">Cancel editing</ThemedText>
-              </Pressable>
+              />
             ) : null}
-          </ThemedView>
+          </CareCard>
         </ScrollView>
       </SafeAreaView>
     </ThemedView>
@@ -325,28 +355,38 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
-    padding: Spacing.four,
+    ...WebContentColumn,
+    padding: Spacing.three,
     gap: Spacing.three,
-  },
-  section: {
-    gap: Spacing.two,
   },
   appointmentRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: Spacing.two,
+    gap: 12,
   },
   appointmentInfo: {
     flex: 1,
-    gap: Spacing.half,
+    gap: Spacing.one,
+  },
+  appointmentTitle: {
+    fontWeight: 600,
+  },
+  dateTile: {
+    width: 48,
+    height: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dateTileDay: {
+    fontSize: 18,
+    lineHeight: 24,
+  },
+  dateTileMonth: {
+    fontSize: 12,
+    lineHeight: 16,
   },
   rowActions: {
     flexDirection: 'row',
     gap: Spacing.three,
-  },
-  form: {
-    gap: Spacing.two,
-    marginTop: Spacing.two,
   },
   dateTimeRow: {
     flexDirection: 'row',

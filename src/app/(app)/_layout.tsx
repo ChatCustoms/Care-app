@@ -1,4 +1,6 @@
 import { Tabs } from 'expo-router';
+import { Platform } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon, IconName } from '@/components/icon';
 import { useReconcileNotifications } from '@/features/notifications/use-reconcile-notifications';
@@ -27,6 +29,10 @@ function tabIconName(routeName: string): IconName {
 // Using stable Tabs (not the unstable NativeTabs experiment from the template).
 export default function AppLayout() {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  // The default bar height clips label descenders in browsers. Native keeps
+  // its own platform height.
+  const webTabBarHeight = Platform.OS === 'web' ? { height: 56 + insets.bottom } : null;
 
   // The single app-wide owner of notification reconciliation — see the hook
   // for why this can't live in a per-tab screen (Tabs unmount inactive
@@ -42,7 +48,13 @@ export default function AppLayout() {
         headerShown: false,
         tabBarActiveTintColor: theme.tint,
         tabBarInactiveTintColor: theme.textSecondary,
-        tabBarStyle: { backgroundColor: theme.background, borderTopColor: theme.border },
+        tabBarStyle: {
+          backgroundColor: theme.surface,
+          borderTopColor: theme.border,
+          ...webTabBarHeight,
+        },
+        // Just enough for "Appointments" to fit a 375px-wide phone browser.
+        tabBarLabelStyle: Platform.select({ web: { letterSpacing: -0.4 } }),
         tabBarIcon: ({ color, size }) => (
           <Icon name={tabIconName(route.name)} color={color} size={size} />
         ),

@@ -1,12 +1,12 @@
-import { Pressable, StyleSheet, View } from 'react-native';
-
-import { Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
 import { FeedUnit } from '@/types';
 
-import { ThemedText } from './themed-text';
+import { ChipRow, ChipRowOption } from './chip-row';
 
-const UNITS: FeedUnit[] = ['mL', 'oz', 'g'];
+const UNIT_OPTIONS: ChipRowOption<FeedUnit>[] = [
+  { key: 'mL', label: 'mL' },
+  { key: 'oz', label: 'oz' },
+  { key: 'g', label: 'g' },
+];
 
 export type UnitSelectorProps = {
   value: FeedUnit;
@@ -14,42 +14,5 @@ export type UnitSelectorProps = {
 };
 
 export function UnitSelector({ value, onChange }: UnitSelectorProps) {
-  const theme = useTheme();
-
-  return (
-    <View style={styles.row}>
-      {UNITS.map((unit) => {
-        const isSelected = unit === value;
-        return (
-          <Pressable
-            key={unit}
-            onPress={() => onChange(unit)}
-            accessibilityRole="button"
-            accessibilityLabel={unit}
-            accessibilityState={{ selected: isSelected }}
-            style={[
-              styles.chip,
-              { backgroundColor: isSelected ? theme.backgroundSelected : theme.backgroundElement },
-            ]}
-          >
-            <ThemedText type="smallBold" themeColor={isSelected ? 'text' : 'textSecondary'}>
-              {unit}
-            </ThemedText>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
+  return <ChipRow options={UNIT_OPTIONS} activeKey={value} onSelect={onChange} />;
 }
-
-const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    gap: Spacing.two,
-  },
-  chip: {
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-    borderRadius: Spacing.two,
-  },
-});

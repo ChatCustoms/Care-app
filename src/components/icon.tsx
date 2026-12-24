@@ -19,6 +19,11 @@ const ICON_NAMES = {
   add: { ios: 'plus.circle.fill', android: 'add_circle', web: 'add_circle' },
   check: { ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' },
   warning: { ios: 'exclamationmark.triangle.fill', android: 'warning', web: 'warning' },
+  question: { ios: 'questionmark.circle', android: 'help', web: 'help' },
+  palette: { ios: 'paintpalette.fill', android: 'palette', web: 'palette' },
+  group: { ios: 'person.2.fill', android: 'group', web: 'group' },
+  share: { ios: 'square.and.arrow.up', android: 'share', web: 'share' },
+  phone: { ios: 'iphone', android: 'smartphone', web: 'smartphone' },
   skip: { ios: 'xmark.circle.fill', android: 'cancel', web: 'cancel' },
 } as const satisfies Record<string, SymbolViewProps['name']>;
 

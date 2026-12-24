@@ -1,13 +1,20 @@
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { Share, ScrollView, StyleSheet } from 'react-native';
+import { useCallback, useRef, useState } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { CareCard } from '@/components/care-card';
 import { ChipRow } from '@/components/chip-row';
+import { EmptyState } from '@/components/empty-state';
+import { LoadError } from '@/components/load-error';
 import { PrimaryButton } from '@/components/primary-button';
+import { ScreenHeader } from '@/components/screen-header';
+import { Stat } from '@/components/stat';
+import { StatusPill } from '@/components/status-pill';
+import { TextButton } from '@/components/text-button';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Spacing } from '@/constants/theme';
+import { Spacing, WebContentColumn } from '@/constants/theme';
 import { CareNote, fetchCareNotesSince } from '@/features/careNotes/api';
 import { fetchDiapersSince } from '@/features/diapers/api';
 import { DIAPER_TYPE_LABEL } from '@/features/diapers/logic';
@@ -18,12 +25,17 @@ import {
   buildSummaryShareText,
   computeDiaperSummary,
   computeFeedSummary,
-  computeMedicationAdherence,
+  computeMedicationSummaries,
+  describeMedicationSummary,
   DiaperSummary,
   FeedSummary,
-  MedicationAdherenceSummary,
+  hasUnrecordedDoses,
+  MedicationSummary,
+  NOT_RECORDED_EXPLANATION,
 } from '@/features/summary/logic';
-import { formatDuration } from '@/lib/dates/format';
+import { formatDuration, formatShortDate, pluralize, startOfRange } from '@/lib/dates/format';
+import { shareText } from '@/services/share/share-text';
+import { useAppearanceStyle, useTheme } from '@/hooks/use-theme';
 import { DiaperType } from '@/types';
 
 const RANGE_OPTIONS: { key: number; label: string }[] = [
@@ -32,189 +44,288 @@ const RANGE_OPTIONS: { key: number; label: string }[] = [
   { key: 30, label: '30 days' },
 ];
 
-function sinceDate(rangeDays: number): Date {
-  const since = new Date();
-  since.setDate(since.getDate() - rangeDays);
-  return since;
+// Everything on screen, kept together with the range it was computed for so
+// the two can never disagree, on screen or in what gets shared.
+type LoadedSummary = {
+  rangeStart: Date;
+  rangeEnd: Date;
+  feedSummary: FeedSummary;
+  diaperSummary: DiaperSummary;
+  medicationSummaries: MedicationSummary[];
+  notableNotes: CareNote[];
+  totalNoteCount: number;
+};
+
+// The same counts as describeMedicationSummary puts in the shared text.
+function MedicationCounts({ summary }: { summary: MedicationSummary }) {
+  if (summary.isPrn || summary.givenCount + summary.skippedCount + summary.notRecordedCount === 0) {
+    return (
+      <ThemedText type="small" themeColor="textSecondary">
+        {describeMedicationSummary(summary)}
+      </ThemedText>
+    );
+  }
+  return (
+    <View style={styles.pills}>
+      <StatusPill kind="recorded" label={`${summary.givenCount} given`} />
+      {summary.skippedCount > 0 ? (
+        <StatusPill kind="skipped" label={`${summary.skippedCount} skipped`} />
+      ) : null}
+      {summary.notRecordedCount > 0 ? (
+        <StatusPill kind="notRecorded" label={`${summary.notRecordedCount} not recorded`} />
+      ) : null}
+    </View>
+  );
 }
 
 export default function SummaryScreen() {
+  const theme = useTheme();
+  const { controlRadius } = useAppearanceStyle();
   const { careRecipient } = useHousehold();
   const [rangeDays, setRangeDays] = useState(7);
-  const [isLoading, setIsLoading] = useState(true);
-  const [feedSummary, setFeedSummary] = useState<FeedSummary | null>(null);
-  const [diaperSummary, setDiaperSummary] = useState<DiaperSummary | null>(null);
-  const [medicationAdherence, setMedicationAdherence] = useState<MedicationAdherenceSummary[]>([]);
-  const [notableNotes, setNotableNotes] = useState<CareNote[]>([]);
-  const [totalNoteCount, setTotalNoteCount] = useState(0);
-
-  const refetch = useCallback(
-    async (days: number) => {
-      if (!careRecipient) return;
-      const since = sinceDate(days);
-      const now = new Date();
-
-      const [feeds, diapers, notes, medications] = await Promise.all([
-        fetchFeedsSince(careRecipient.id, since),
-        fetchDiapersSince(careRecipient.id, since),
-        fetchCareNotesSince(careRecipient.id, since),
-        fetchAllMedications(careRecipient.id),
-      ]);
-      const medicationEvents = await fetchMedicationEventsSince(
-        medications.map((medication) => medication.id),
-        since
-      );
-
-      setFeedSummary(computeFeedSummary(feeds));
-      setDiaperSummary(computeDiaperSummary(diapers));
-      setMedicationAdherence(computeMedicationAdherence(medications, medicationEvents, since, now));
-      setNotableNotes(notes.filter((note) => note.is_notable));
-      setTotalNoteCount(notes.length);
-    },
-    [careRecipient]
-  );
+  const [summary, setSummary] = useState<LoadedSummary | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [isPreviewing, setIsPreviewing] = useState(false);
+  const [shareMessage, setShareMessage] = useState<string | null>(null);
+  const scrollRef = useRef<ScrollView>(null);
 
   useFocusEffect(
     useCallback(() => {
-      setIsLoading(true);
-      refetch(rangeDays).finally(() => setIsLoading(false));
-    }, [refetch, rangeDays])
+      if (!careRecipient) return;
+      let cancelled = false;
+
+      (async () => {
+        const now = new Date();
+        const rangeStart = startOfRange(rangeDays, now);
+
+        const [feeds, diapers, notes, medications] = await Promise.all([
+          fetchFeedsSince(careRecipient.id, rangeStart),
+          fetchDiapersSince(careRecipient.id, rangeStart),
+          fetchCareNotesSince(careRecipient.id, rangeStart),
+          fetchAllMedications(careRecipient.id),
+        ]);
+        const medicationEvents = await fetchMedicationEventsSince(
+          medications.map((medication) => medication.id),
+          rangeStart
+        );
+        if (cancelled) return;
+
+        setSummary({
+          rangeStart,
+          rangeEnd: now,
+          feedSummary: computeFeedSummary(feeds),
+          diaperSummary: computeDiaperSummary(diapers),
+          medicationSummaries: computeMedicationSummaries(
+            medications,
+            medicationEvents,
+            rangeStart,
+            now
+          ),
+          notableNotes: notes.filter((note) => note.is_notable),
+          totalNoteCount: notes.length,
+        });
+        setLoadFailed(false);
+      })().catch((error) => {
+        console.warn('Failed to load summary', error);
+        if (!cancelled) setLoadFailed(true);
+      });
+
+      return () => {
+        cancelled = true;
+        // What was reviewed may no longer be what would be shared.
+        setIsPreviewing(false);
+        setShareMessage(null);
+      };
+      // loadAttempt isn't read; changing it re-runs the load for "Try again".
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [careRecipient, rangeDays, loadAttempt])
   );
 
   if (!careRecipient) return null;
 
-  const rangeLabel = `Last ${rangeDays} days`;
+  const handleSelectRange = (days: number) => {
+    if (days === rangeDays) return;
+    setSummary(null);
+    setRangeDays(days);
+  };
+
+  const rangeLabel = summary
+    ? `Last ${rangeDays} days (${formatShortDate(summary.rangeStart, summary.rangeEnd)} to ${formatShortDate(summary.rangeEnd, summary.rangeEnd)})`
+    : `Last ${rangeDays} days`;
+
+  // One string for both the preview and the share, so they are identical.
+  const shareableText = summary
+    ? buildSummaryShareText(
+        careRecipient.name,
+        rangeLabel,
+        summary.feedSummary,
+        summary.diaperSummary,
+        summary.medicationSummaries,
+        summary.notableNotes,
+        summary.totalNoteCount
+      )
+    : '';
+
+  const sensitiveContents = [
+    `${careRecipient.name}'s name`,
+    ...(summary && summary.medicationSummaries.length > 0 ? ['medication names and doses'] : []),
+    ...(summary && summary.notableNotes.length > 0 ? ['the full text of notable notes'] : []),
+  ];
 
   const handleShare = async () => {
-    if (!feedSummary || !diaperSummary) return;
+    setShareMessage(null);
     try {
-      await Share.share({
-        message: buildSummaryShareText(
-          careRecipient.name,
-          rangeLabel,
-          feedSummary,
-          diaperSummary,
-          medicationAdherence,
-          notableNotes,
-          totalNoteCount
-        ),
-      });
+      const result = await shareText(shareableText);
+      if (result === 'dismissed') return;
+      setIsPreviewing(false);
+      if (result === 'copied') setShareMessage('Summary copied. You can paste it anywhere.');
     } catch (error) {
       console.warn('Share failed:', error);
+      setShareMessage('Something went wrong sharing that summary. Please try again.');
     }
   };
 
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
-        <ScrollView contentContainerStyle={styles.content}>
-          <ThemedText type="title">Summary</ThemedText>
+        <ScrollView ref={scrollRef} contentContainerStyle={styles.content}>
+          <ScreenHeader title="Summary" subtitle={`${careRecipient.name} · ${rangeLabel}`} />
 
-          <ChipRow options={RANGE_OPTIONS} activeKey={rangeDays} onSelect={setRangeDays} />
+          <ChipRow options={RANGE_OPTIONS} activeKey={rangeDays} onSelect={handleSelectRange} />
 
-          {isLoading || !feedSummary || !diaperSummary ? null : (
+          {loadFailed ? (
+            <LoadError
+              hasOlderData={summary !== null}
+              onRetry={() => setLoadAttempt((attempt) => attempt + 1)}
+            />
+          ) : null}
+
+          {!summary ? null : (
             <>
-              <ThemedView style={styles.section}>
-                <ThemedText type="smallBold" themeColor="textSecondary">
-                  Feeds
-                </ThemedText>
-                {feedSummary.totalCount === 0 ? (
-                  <ThemedText type="small" themeColor="textSecondary">
-                    No feeds logged.
-                  </ThemedText>
+              <CareCard category="feed" title="Feeds">
+                {summary.feedSummary.totalCount === 0 ? (
+                  <EmptyState title="No feeds recorded." />
                 ) : (
                   <>
-                    <ThemedText type="default">{feedSummary.totalCount} feeds logged</ThemedText>
-                    {Object.entries(feedSummary.totalsByUnit).map(([unit, totals]) =>
+                    <ThemedText type="default">
+                      <ThemedText type="figure">{summary.feedSummary.totalCount}</ThemedText>{' '}
+                      {summary.feedSummary.totalCount === 1 ? 'feed' : 'feeds'} recorded
+                    </ThemedText>
+                    {Object.entries(summary.feedSummary.totalsByUnit).map(([unit, totals]) =>
                       totals ? (
                         <ThemedText key={unit} type="small" themeColor="textSecondary">
-                          {totals.total} {unit} across {totals.count} feeds
+                          {totals.total} {unit} across {pluralize(totals.count, 'feed')}
                         </ThemedText>
                       ) : null
                     )}
-                    {feedSummary.averageIntervalMinutes !== null ? (
+                    {summary.feedSummary.averageIntervalMinutes !== null ? (
                       <ThemedText type="small" themeColor="textSecondary">
-                        Average interval: {formatDuration(feedSummary.averageIntervalMinutes)}
+                        Average time between recorded feeds:{' '}
+                        {formatDuration(summary.feedSummary.averageIntervalMinutes)}
                       </ThemedText>
                     ) : null}
                   </>
                 )}
-              </ThemedView>
+              </CareCard>
 
-              <ThemedView style={styles.section}>
-                <ThemedText type="smallBold" themeColor="textSecondary">
-                  Diapers
-                </ThemedText>
-                {(Object.keys(diaperSummary) as DiaperType[]).map((type) => (
-                  <ThemedText key={type} type="small" themeColor="textSecondary">
-                    {DIAPER_TYPE_LABEL[type]}: {diaperSummary[type]}
-                  </ThemedText>
-                ))}
-              </ThemedView>
+              <CareCard category="diaper" title="Diapers">
+                <View style={styles.stats}>
+                  {(Object.keys(summary.diaperSummary) as DiaperType[]).map((type) => (
+                    <Stat
+                      key={type}
+                      label={DIAPER_TYPE_LABEL[type]}
+                      value={summary.diaperSummary[type]}
+                    />
+                  ))}
+                </View>
+              </CareCard>
 
-              <ThemedView style={styles.section}>
-                <ThemedText type="smallBold" themeColor="textSecondary">
-                  Medications
-                </ThemedText>
-                {medicationAdherence.length === 0 ? (
-                  <ThemedText type="small" themeColor="textSecondary">
-                    No medications tracked.
-                  </ThemedText>
+              <CareCard category="medication" title="Medications">
+                {summary.medicationSummaries.length === 0 ? (
+                  <EmptyState title="No medications tracked." />
                 ) : (
-                  medicationAdherence.map((medication) => (
-                    <ThemedView key={medication.medicationId} style={styles.medicationRow}>
+                  summary.medicationSummaries.map((medication) => (
+                    <View key={medication.medicationId} style={styles.medicationRow}>
                       <ThemedText type="default">
                         {medication.name} · {medication.dosage}
+                        {medication.isRemoved ? ' (no longer tracked)' : ''}
                       </ThemedText>
-                      {medication.isPrn ? (
-                        <ThemedText type="small" themeColor="textSecondary">
-                          {medication.prnGivenCount} given (PRN)
-                        </ThemedText>
-                      ) : (
-                        <ThemedText type="small" themeColor="textSecondary">
-                          {medication.givenCount}/
-                          {medication.givenCount + medication.skippedCount + medication.missedCount}{' '}
-                          given
-                          {medication.adherencePercent !== null
-                            ? ` (${medication.adherencePercent}%)`
-                            : ''}
-                          {medication.missedCount > 0 ? ` · ${medication.missedCount} missed` : ''}
-                          {medication.skippedCount > 0
-                            ? ` · ${medication.skippedCount} skipped`
-                            : ''}
-                        </ThemedText>
-                      )}
-                    </ThemedView>
+                      <MedicationCounts summary={medication} />
+                    </View>
                   ))
                 )}
-              </ThemedView>
-
-              <ThemedView style={styles.section}>
-                <ThemedText type="smallBold" themeColor="textSecondary">
-                  Notable Notes
-                </ThemedText>
-                {notableNotes.length === 0 ? (
+                {hasUnrecordedDoses(summary.medicationSummaries) ? (
                   <ThemedText type="small" themeColor="textSecondary">
-                    None notable.
+                    {NOT_RECORDED_EXPLANATION}
                   </ThemedText>
+                ) : null}
+              </CareCard>
+
+              <CareCard category="note" title="Notable Notes">
+                {summary.notableNotes.length === 0 ? (
+                  <EmptyState title="No notable notes recorded." />
                 ) : (
-                  notableNotes.map((note) => (
-                    <ThemedText key={note.id} type="small">
+                  summary.notableNotes.map((note) => (
+                    <ThemedText key={note.id} type="default">
                       ★ {note.note}
                     </ThemedText>
                   ))
                 )}
                 <ThemedText type="small" themeColor="textSecondary">
-                  {totalNoteCount} note{totalNoteCount === 1 ? '' : 's'} logged,{' '}
-                  {notableNotes.length} notable
+                  {pluralize(summary.totalNoteCount, 'note')} recorded,{' '}
+                  {summary.notableNotes.length} notable
                 </ThemedText>
-              </ThemedView>
+              </CareCard>
 
-              <PrimaryButton
-                title="Share Summary"
-                onPress={handleShare}
-                style={styles.shareButton}
-              />
+              {isPreviewing ? (
+                <CareCard
+                  icon="share"
+                  title="Review before sharing"
+                  onLayout={(event) =>
+                    scrollRef.current?.scrollTo({ y: event.nativeEvent.layout.y, animated: true })
+                  }
+                >
+                  <ThemedText type="small" themeColor="textSecondary">
+                    This includes: {sensitiveContents.join('; ')}. Share it only with people who
+                    should see it.
+                  </ThemedText>
+                  <View
+                    style={[
+                      styles.previewText,
+                      { backgroundColor: theme.backgroundElement, borderRadius: controlRadius },
+                    ]}
+                  >
+                    <ThemedText type="small" selectable>
+                      {shareableText}
+                    </ThemedText>
+                  </View>
+                  <PrimaryButton title="Share This Summary" onPress={handleShare} />
+                  <TextButton
+                    title="Cancel"
+                    onPress={() => setIsPreviewing(false)}
+                    accessibilityLabel="Cancel sharing"
+                  />
+                </CareCard>
+              ) : (
+                <PrimaryButton
+                  title="Share Summary"
+                  accessibilityHint="Shows a preview before anything is shared"
+                  onPress={() => {
+                    setShareMessage(null);
+                    setIsPreviewing(true);
+                  }}
+                />
+              )}
+              {shareMessage ? (
+                <ThemedText
+                  type="small"
+                  themeColor="textSecondary"
+                  accessibilityLiveRegion="polite"
+                >
+                  {shareMessage}
+                </ThemedText>
+              ) : null}
             </>
           )}
         </ScrollView>
@@ -231,17 +342,24 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
-    padding: Spacing.four,
+    ...WebContentColumn,
+    padding: Spacing.three,
     gap: Spacing.three,
   },
-  section: {
-    gap: Spacing.one,
+  stats: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.two,
+  },
+  pills: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
   },
   medicationRow: {
-    gap: Spacing.half,
-    marginTop: Spacing.one,
+    gap: 6,
   },
-  shareButton: {
-    marginTop: Spacing.two,
+  previewText: {
+    padding: Spacing.three,
   },
 });

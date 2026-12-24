@@ -9,15 +9,19 @@
  * actions — that's what gives each palette its distinct character.
  */
 
-import { Platform } from 'react-native';
+import { Platform, type ViewStyle } from 'react-native';
 
 export type ThemeTokens = {
   background: string;
+  /** Raised cards, a step above `background`. */
+  surface: string;
   backgroundElement: string;
   backgroundSelected: string;
   text: string;
   textSecondary: string;
   border: string;
+  /** Outlines of things you can act on: at least 3:1 against `surface`. */
+  borderStrong: string;
   tint: string;
   /**
    * Text/icon color for content drawn on top of `tint` (e.g. white on a
@@ -27,6 +31,8 @@ export type ThemeTokens = {
    * than computed, matching how the rest of this theme system works.
    */
   tintText: string;
+  /** Decoration only (the mark under a page title). Never carries meaning. */
+  highlight: string;
   feedAccent: string;
   feedAccentSoft: string;
   diaperAccent: string;
@@ -41,6 +47,8 @@ export type ThemeTokens = {
   statusUrgent: string;
   statusCritical: string;
   statusSuccess: string;
+  /** Text and icons on a solid status color. */
+  statusFillText: string;
 };
 
 type NeutralTokenKey =
@@ -51,7 +59,10 @@ type NeutralTokenKey =
   | 'textSecondary'
   | 'border'
   | 'tint'
-  | 'tintText';
+  | 'tintText'
+  | 'surface'
+  | 'borderStrong'
+  | 'highlight';
 type CategoryAndStatusTokens = Omit<ThemeTokens, NeutralTokenKey>;
 
 // Held constant across every palette — see file header.
@@ -60,7 +71,7 @@ const CATEGORY_AND_STATUS_TOKENS: {
   dark: CategoryAndStatusTokens;
 } = {
   light: {
-    feedAccent: '#C7862B',
+    feedAccent: '#A86A17',
     feedAccentSoft: '#F6E7CF',
     diaperAccent: '#3D7EA6',
     diaperAccentSoft: '#DCEBF3',
@@ -74,6 +85,7 @@ const CATEGORY_AND_STATUS_TOKENS: {
     statusUrgent: '#2E6E8E',
     statusCritical: '#B3261E',
     statusSuccess: '#3E7A45',
+    statusFillText: '#FFFFFF',
   },
   dark: {
     feedAccent: '#E3A863',
@@ -90,16 +102,19 @@ const CATEGORY_AND_STATUS_TOKENS: {
     statusUrgent: '#6FB4DA',
     statusCritical: '#E5837C',
     statusSuccess: '#83C08C',
+    statusFillText: '#000000',
   },
 };
 
-export type PaletteId = 'meadow' | 'sky' | 'sunset' | 'clay';
+export type PaletteId = 'meadow' | 'sky' | 'sunset' | 'clay' | 'graphite' | 'plum';
 
 export const PALETTE_LABEL: Record<PaletteId, string> = {
   meadow: 'Meadow',
   sky: 'Sky',
   sunset: 'Sunset',
   clay: 'Clay',
+  graphite: 'Graphite',
+  plum: 'Plum',
 };
 
 export const Palettes: Record<PaletteId, { light: ThemeTokens; dark: ThemeTokens }> = {
@@ -113,6 +128,9 @@ export const Palettes: Record<PaletteId, { light: ThemeTokens; dark: ThemeTokens
       border: '#DEDACB',
       tint: '#4F7A5B',
       tintText: '#FFFFFF',
+      surface: '#FFFFFF',
+      borderStrong: '#87836F',
+      highlight: '#C7862B',
       ...CATEGORY_AND_STATUS_TOKENS.light,
     },
     dark: {
@@ -124,6 +142,9 @@ export const Palettes: Record<PaletteId, { light: ThemeTokens; dark: ThemeTokens
       border: '#3D4136',
       tint: '#7FAE8C',
       tintText: '#000000',
+      surface: '#23261F',
+      borderStrong: '#7C806F',
+      highlight: '#E3A863',
       ...CATEGORY_AND_STATUS_TOKENS.dark,
     },
   },
@@ -133,10 +154,13 @@ export const Palettes: Record<PaletteId, { light: ThemeTokens; dark: ThemeTokens
       backgroundElement: '#EBF0F7',
       backgroundSelected: '#DCE6F2',
       text: '#232A33',
-      textSecondary: '#626E7C',
+      textSecondary: '#5C6876',
       border: '#D6E0EC',
       tint: '#3E6FA8',
       tintText: '#FFFFFF',
+      surface: '#FFFFFF',
+      borderStrong: '#768495',
+      highlight: '#6C9BC9',
       ...CATEGORY_AND_STATUS_TOKENS.light,
     },
     dark: {
@@ -148,6 +172,9 @@ export const Palettes: Record<PaletteId, { light: ThemeTokens; dark: ThemeTokens
       border: '#333B47',
       tint: '#7FA9D6',
       tintText: '#000000',
+      surface: '#1F252D',
+      borderStrong: '#6F7C8E',
+      highlight: '#7FA9D6',
       ...CATEGORY_AND_STATUS_TOKENS.dark,
     },
   },
@@ -159,8 +186,11 @@ export const Palettes: Record<PaletteId, { light: ThemeTokens; dark: ThemeTokens
       text: '#302420',
       textSecondary: '#7A6459',
       border: '#EBD9C7',
-      tint: '#C15B3E',
-      tintText: '#000000',
+      tint: '#B45034',
+      tintText: '#FFFFFF',
+      surface: '#FFFFFF',
+      borderStrong: '#957D6D',
+      highlight: '#E0A15C',
       ...CATEGORY_AND_STATUS_TOKENS.light,
     },
     dark: {
@@ -172,6 +202,9 @@ export const Palettes: Record<PaletteId, { light: ThemeTokens; dark: ThemeTokens
       border: '#47342C',
       tint: '#E38867',
       tintText: '#000000',
+      surface: '#2A1E1A',
+      borderStrong: '#8E7568',
+      highlight: '#E3A863',
       ...CATEGORY_AND_STATUS_TOKENS.dark,
     },
   },
@@ -185,6 +218,9 @@ export const Palettes: Record<PaletteId, { light: ThemeTokens; dark: ThemeTokens
       border: '#DED2C1',
       tint: '#8C5A3C',
       tintText: '#FFFFFF',
+      surface: '#FFFFFF',
+      borderStrong: '#8F8170',
+      highlight: '#B9925F',
       ...CATEGORY_AND_STATUS_TOKENS.light,
     },
     dark: {
@@ -196,6 +232,69 @@ export const Palettes: Record<PaletteId, { light: ThemeTokens; dark: ThemeTokens
       border: '#423A33',
       tint: '#C58C64',
       tintText: '#000000',
+      surface: '#26211D',
+      borderStrong: '#857868',
+      highlight: '#D0A878',
+      ...CATEGORY_AND_STATUS_TOKENS.dark,
+    },
+  },
+  graphite: {
+    light: {
+      background: '#F4F4F1',
+      surface: '#FFFFFF',
+      backgroundElement: '#E8E8E3',
+      backgroundSelected: '#D8D9D3',
+      text: '#1E2225',
+      textSecondary: '#555C61',
+      border: '#CFD1CC',
+      borderStrong: '#7B8287',
+      tint: '#2F3A41',
+      tintText: '#FFFFFF',
+      highlight: '#A8642A',
+      ...CATEGORY_AND_STATUS_TOKENS.light,
+    },
+    dark: {
+      background: '#14171A',
+      surface: '#1D2125',
+      backgroundElement: '#262B30',
+      backgroundSelected: '#343B41',
+      text: '#F0F1EF',
+      textSecondary: '#A9B0B5',
+      border: '#343A40',
+      borderStrong: '#727B83',
+      tint: '#D9A066',
+      tintText: '#000000',
+      highlight: '#D9A066',
+      ...CATEGORY_AND_STATUS_TOKENS.dark,
+    },
+  },
+  plum: {
+    light: {
+      background: '#FBF8F6',
+      surface: '#FFFFFF',
+      backgroundElement: '#F3ECEC',
+      backgroundSelected: '#E6D8DD',
+      text: '#2E2129',
+      textSecondary: '#6E5C66',
+      border: '#E6DADD',
+      borderStrong: '#94808A',
+      tint: '#71385E',
+      tintText: '#FFFFFF',
+      highlight: '#B08A3E',
+      ...CATEGORY_AND_STATUS_TOKENS.light,
+    },
+    dark: {
+      background: '#1C151A',
+      surface: '#261D23',
+      backgroundElement: '#30262D',
+      backgroundSelected: '#40333B',
+      text: '#F5EDF1',
+      textSecondary: '#BCA9B3',
+      border: '#44363F',
+      borderStrong: '#8A7581',
+      tint: '#D6A3C4',
+      tintText: '#000000',
+      highlight: '#D4B36A',
       ...CATEGORY_AND_STATUS_TOKENS.dark,
     },
   },
@@ -229,6 +328,15 @@ export const Fonts = Platform.select({
     mono: 'var(--font-mono)',
   },
 });
+
+// Keeps content at a readable width in desktop browsers. Empty on native, so
+// phone layouts are untouched.
+export const WebContentColumn: ViewStyle =
+  Platform.OS === 'web' ? { width: '100%', maxWidth: 640, alignSelf: 'center' } : {};
+
+// Narrower, for screens that are only a short form.
+export const WebFormColumn: ViewStyle =
+  Platform.OS === 'web' ? { width: '100%', maxWidth: 460, alignSelf: 'center' } : {};
 
 export const Spacing = {
   half: 2,
