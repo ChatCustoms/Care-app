@@ -20,6 +20,7 @@ type HouseholdMemberRow = {
   role: string;
   status: string;
   created_at: string;
+  display_name: string | null;
 };
 
 type CareRecipientRow = {
@@ -68,6 +69,8 @@ type HouseholdCaregiverRow = {
   email: string;
   role: string;
   joined_at: string;
+  /** Missing until 0009_names.sql has been applied. */
+  display_name?: string | null;
 };
 
 type DiaperRow = {
@@ -334,6 +337,14 @@ export type Database = {
       accept_household_invite: {
         Args: { target_invite_id: string };
         Returns: HouseholdMemberRow;
+      };
+      set_my_display_name: {
+        Args: { target_household_id: string; new_name: string };
+        Returns: undefined;
+      };
+      rename_care_recipient: {
+        Args: { target_care_recipient_id: string; new_name: string };
+        Returns: CareRecipientRow;
       };
       list_household_caregivers: {
         Args: { target_household_id: string };

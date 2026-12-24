@@ -184,8 +184,8 @@ export function hasUnrecordedDoses(summaries: MedicationSummary[]): boolean {
   return summaries.some((summary) => !summary.isPrn && summary.notRecordedCount > 0);
 }
 
-// Deliberately leaves out who recorded what: caregivers are only identifiable
-// by email address, which shouldn't leave the household by default.
+// Deliberately leaves out who recorded what: caregivers' names and email
+// addresses shouldn't leave the household by default.
 export function buildSummaryShareText(
   careRecipientName: string,
   rangeLabel: string,

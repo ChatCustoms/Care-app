@@ -112,7 +112,7 @@ export default function TodayScreen() {
   const theme = useTheme();
   const { controlRadius } = useAppearanceStyle();
   const { session } = useSession();
-  const { careRecipient } = useHousehold();
+  const { careRecipient, caregivers } = useHousehold();
   const recordedBy = useRecordedBy();
   const [latestFeed, setLatestFeed] = useState<Feed | null>(null);
   const [presets, setPresets] = useState<FeedPreset[]>([]);
@@ -426,6 +426,12 @@ export default function TodayScreen() {
       setLatestNote(await fetchLatestCareNote(careRecipient.id));
     }
   };
+
+  const needsName =
+    caregivers.length > 1 &&
+    caregivers.some(
+      (caregiver) => caregiver.user_id === session?.user?.id && caregiver.display_name === null
+    );
 
   const isMine = (record: { created_by: string }) => session?.user?.id === record.created_by;
   const recordEditor = editingRecord ? (
@@ -835,6 +841,18 @@ export default function TodayScreen() {
               </View>
             </View>
           </CareCard>
+
+          {/* Invited caregivers skip setup, so nothing else asks for a name.
+              Kept below the care information. */}
+          {needsName ? (
+            <CareCard icon="person" title="Add your name">
+              <ThemedText type="small" themeColor="textSecondary">
+                Other caregivers see part of your email address next to what you log. Add your name
+                in Settings so they know it was you.
+              </ThemedText>
+              <TextLink href="/settings" title="Go to Settings" />
+            </CareCard>
+          ) : null}
 
           <TextLink href="/timeline" title="See all recent activity" />
         </ScrollView>

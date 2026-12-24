@@ -1,9 +1,11 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { AppState } from 'react-native';
 
 import {
   CareRecipient,
   createCareRecipient,
   fetchCareRecipient,
+  renameCareRecipient,
   updateFeedIntervalMinutes,
 } from '@/features/careRecipients/api';
 import { useSession } from '@/features/auth/session-provider';
@@ -17,6 +19,7 @@ import {
   fetchPendingInviteForEmail,
   Household,
   HouseholdCaregiver,
+  setMyDisplayName,
 } from './api';
 
 // Second, explicit exception to features/'s "no JSX" convention — see
@@ -32,9 +35,12 @@ type HouseholdContextValue = {
   /** True when the household couldn't be fetched (offline, server unreachable). */
   loadFailed: boolean;
   retryLoad: () => void;
-  createHousehold: (name: string) => Promise<MutationResult>;
+  createHousehold: (name: string, yourName: string) => Promise<MutationResult>;
   createCareRecipient: (name: string, dateOfBirth: string | null) => Promise<MutationResult>;
   updateFeedInterval: (minutes: number) => Promise<MutationResult>;
+  renameCareRecipient: (name: string) => Promise<MutationResult>;
+  /** The signed-in caregiver's own name. Blank clears it. */
+  saveMyName: (name: string) => Promise<MutationResult>;
   caregivers: HouseholdCaregiver[];
   isLoadingCaregivers: boolean;
   refreshCaregivers: () => Promise<void>;
@@ -159,6 +165,26 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
     };
   }, [householdId]);
 
+  // Names and the feed interval can be changed on another device. Kept as the
+  // same object when nothing changed, because screens reload when it changes.
+  useEffect(() => {
+    if (!householdId) return;
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState !== 'active') return;
+      Promise.all([fetchCareRecipient(householdId), fetchHouseholdCaregivers(householdId)])
+        .then(([recipient, fetchedCaregivers]) => {
+          if (recipient) {
+            setCareRecipient((current) =>
+              JSON.stringify(current) === JSON.stringify(recipient) ? current : recipient
+            );
+          }
+          setCaregivers(fetchedCaregivers);
+        })
+        .catch((error) => console.warn('Failed to refresh household', error));
+    });
+    return () => subscription.remove();
+  }, [householdId]);
+
   const value = useMemo<HouseholdContextValue>(
     () => ({
       household,
@@ -166,8 +192,13 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
       isLoading,
       loadFailed,
       retryLoad: () => setLoadAttempt((attempt) => attempt + 1),
-      createHousehold: async (name) => {
+      createHousehold: async (name, yourName) => {
         const { data, error } = await createHouseholdRpc(name);
+        if (data && yourName) {
+          // Not worth stopping setup for: it can be added in Settings.
+          const { error: nameError } = await setMyDisplayName(data.id, yourName);
+          if (nameError) console.warn('Failed to save caregiver name', nameError);
+        }
         if (data) setHousehold(data);
         return { error };
       },
@@ -182,6 +213,23 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
         const { data, error } = await updateFeedIntervalMinutes(careRecipient.id, minutes);
         if (data) setCareRecipient(data);
         return { error };
+      },
+      renameCareRecipient: async (name) => {
+        if (!careRecipient) return { error: new Error('No care recipient to rename') };
+        const { data, error } = await renameCareRecipient(careRecipient.id, name);
+        if (data) setCareRecipient(data);
+        return { error };
+      },
+      saveMyName: async (name) => {
+        if (!household) return { error: new Error('No household to save a name in') };
+        const { error } = await setMyDisplayName(household.id, name);
+        if (error) return { error };
+        setCaregivers((current) =>
+          current.map((caregiver) =>
+            caregiver.user_id === userId ? { ...caregiver, display_name: name || null } : caregiver
+          )
+        );
+        return { error: null };
       },
       caregivers,
       isLoadingCaregivers,
@@ -199,7 +247,7 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
         return { error: null };
       },
     }),
-    [household, careRecipient, isLoading, loadFailed, caregivers, isLoadingCaregivers]
+    [household, careRecipient, isLoading, loadFailed, caregivers, isLoadingCaregivers, userId]
   );
 
   return <HouseholdContext.Provider value={value}>{children}</HouseholdContext.Provider>;

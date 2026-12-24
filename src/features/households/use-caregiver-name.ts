@@ -3,9 +3,13 @@ import { useSession } from '@/features/auth/session-provider';
 import { HouseholdCaregiver } from './api';
 import { useHousehold } from './household-provider';
 
-// Accounts have no display name, only an email, so the part before the @ is
-// the shortest thing that identifies someone. The full address is used when
-// two caregivers would otherwise look the same.
+// Until someone adds their name, the part of their email before the @ is the
+// shortest thing that identifies them.
+export function caregiverName(caregiver: HouseholdCaregiver): string {
+  return caregiver.display_name || caregiver.email.split('@')[0];
+}
+
+// The email address is added when two caregivers would otherwise look the same.
 export function describeCaregiver(
   userId: string,
   currentUserId: string | null,
@@ -18,11 +22,11 @@ export function describeCaregiver(
   // Someone who has left, or joined since the list was loaded.
   if (!caregiver) return 'another caregiver';
 
-  const shortName = caregiver.email.split('@')[0];
+  const name = caregiverName(caregiver);
   const isAmbiguous = caregivers.some(
-    (other) => other.user_id !== userId && other.email.split('@')[0] === shortName
+    (other) => other.user_id !== userId && caregiverName(other).toLowerCase() === name.toLowerCase()
   );
-  return isAmbiguous ? caregiver.email : shortName;
+  return isAmbiguous ? `${name} (${caregiver.email})` : name;
 }
 
 /** Returns a function giving " by you" / " by sam", or "" when unknown. */

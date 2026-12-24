@@ -76,3 +76,15 @@ export async function fetchHouseholdCaregivers(householdId: string): Promise<Hou
   if (error) throw error;
   return data ?? [];
 }
+
+/** A blank name clears it. */
+export async function setMyDisplayName(
+  householdId: string,
+  name: string
+): Promise<{ error: PostgrestError | null }> {
+  const { error } = await supabase.rpc('set_my_display_name', {
+    target_household_id: householdId,
+    new_name: name,
+  });
+  return { error };
+}
