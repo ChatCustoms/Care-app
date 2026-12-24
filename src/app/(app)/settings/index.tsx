@@ -24,6 +24,8 @@ import {
 import { useHousehold } from '@/features/households/household-provider';
 import { NameForm } from '@/features/households/name-form';
 import { caregiverName } from '@/features/households/use-caregiver-name';
+import { CaregiverAvatar } from '@/features/profilePhotos/caregiver-avatar';
+import { ProfilePhotoForm } from '@/features/profilePhotos/profile-photo-form';
 import { AppearanceCard } from '@/features/theme/appearance-card';
 import { useLayout } from '@/hooks/use-layout';
 import { FeedUnit } from '@/types';
@@ -182,16 +184,23 @@ export default function SettingsScreen() {
                 {household ? (
                   <CareCard icon="group" title="Caregivers">
                     {caregivers.map((caregiver) => (
-                      <View key={caregiver.user_id}>
-                        <ThemedText type="default" style={styles.caregiverName}>
-                          {caregiverName(caregiver)}
-                          {caregiver.user_id === session?.user?.id ? ' (you)' : ''}
-                        </ThemedText>
-                        <ThemedText type="small" themeColor="textSecondary">
-                          {caregiver.email} · {caregiver.role}
-                        </ThemedText>
+                      <View key={caregiver.user_id} style={styles.caregiverRow}>
+                        <CaregiverAvatar caregiver={caregiver} size={44} />
+                        <View style={styles.caregiverText}>
+                          <ThemedText type="default" style={styles.caregiverName}>
+                            {caregiverName(caregiver)}
+                            {caregiver.user_id === session?.user?.id ? ' (you)' : ''}
+                          </ThemedText>
+                          <ThemedText type="small" themeColor="textSecondary">
+                            {caregiver.email} · {caregiver.role}
+                          </ThemedText>
+                        </View>
                       </View>
                     ))}
+
+                    {/* undefined, rather than null, means the database isn't set up for
+                        photos yet. */}
+                    {me && me.photo_path !== undefined ? <ProfilePhotoForm me={me} /> : null}
 
                     <NameForm
                       label="Your name"
@@ -325,6 +334,15 @@ const styles = StyleSheet.create({
   },
   safeArea: {
     flex: 1,
+  },
+  caregiverRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  caregiverText: {
+    flex: 1,
+    minWidth: 0,
   },
   caregiverName: {
     fontWeight: 600,

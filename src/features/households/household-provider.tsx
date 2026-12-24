@@ -9,6 +9,7 @@ import {
   updateFeedIntervalMinutes,
 } from '@/features/careRecipients/api';
 import { useSession } from '@/features/auth/session-provider';
+import { removePhoto, savePhoto } from '@/features/profilePhotos/api';
 
 import {
   acceptHouseholdInviteRpc,
@@ -41,11 +42,16 @@ type HouseholdContextValue = {
   renameCareRecipient: (name: string) => Promise<MutationResult>;
   /** The signed-in caregiver's own name. Blank clears it. */
   saveMyName: (name: string) => Promise<MutationResult>;
+  /** The signed-in caregiver's own photo, already made small. */
+  saveMyPhoto: (bytes: ArrayBuffer) => Promise<MutationResult>;
+  removeMyPhoto: () => Promise<MutationResult>;
   caregivers: HouseholdCaregiver[];
   isLoadingCaregivers: boolean;
   refreshCaregivers: () => Promise<void>;
   inviteCaregiver: (email: string) => Promise<MutationResult>;
 };
+
+const NO_CAREGIVERS: HouseholdCaregiver[] = [];
 
 const HouseholdContext = createContext<HouseholdContextValue | undefined>(undefined);
 
@@ -80,7 +86,6 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
   const isLoading = loadedUserId !== userId;
   const [loadFailed, setLoadFailed] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const [caregivers, setCaregivers] = useState<HouseholdCaregiver[]>([]);
   const [isLoadingCaregivers, setIsLoadingCaregivers] = useState(false);
 
   useEffect(() => {
@@ -152,12 +157,22 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
   // Loaded with the household, not only when Settings opens, because Today and
   // Timeline use it to show who recorded each event.
   const householdId = household?.id ?? null;
+  // Kept with the household they belong to, so that after signing out, or in
+  // as someone else, one household's people can never show in another.
+  const [loadedCaregivers, setLoadedCaregivers] = useState<{
+    householdId: string;
+    list: HouseholdCaregiver[];
+  } | null>(null);
+  const caregivers =
+    loadedCaregivers && loadedCaregivers.householdId === householdId
+      ? loadedCaregivers.list
+      : NO_CAREGIVERS;
   useEffect(() => {
     if (!householdId) return;
     let cancelled = false;
     fetchHouseholdCaregivers(householdId)
       .then((fetched) => {
-        if (!cancelled) setCaregivers(fetched);
+        if (!cancelled) setLoadedCaregivers({ householdId, list: fetched });
       })
       .catch((error) => console.warn('Failed to load caregivers', error));
     return () => {
@@ -178,15 +193,27 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
               JSON.stringify(current) === JSON.stringify(recipient) ? current : recipient
             );
           }
-          setCaregivers(fetchedCaregivers);
+          setLoadedCaregivers({ householdId, list: fetchedCaregivers });
         })
         .catch((error) => console.warn('Failed to refresh household', error));
     });
     return () => subscription.remove();
   }, [householdId]);
 
-  const value = useMemo<HouseholdContextValue>(
-    () => ({
+  const value = useMemo<HouseholdContextValue>(() => {
+    // Shows a saved change straight away, without loading the list again.
+    const updateMe = (changes: Partial<HouseholdCaregiver>) =>
+      setLoadedCaregivers(
+        (current) =>
+          current && {
+            ...current,
+            list: current.list.map((caregiver) =>
+              caregiver.user_id === userId ? { ...caregiver, ...changes } : caregiver
+            ),
+          }
+      );
+
+    return {
       household,
       careRecipient,
       isLoading,
@@ -224,11 +251,21 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
         if (!household) return { error: new Error('No household to save a name in') };
         const { error } = await setMyDisplayName(household.id, name);
         if (error) return { error };
-        setCaregivers((current) =>
-          current.map((caregiver) =>
-            caregiver.user_id === userId ? { ...caregiver, display_name: name || null } : caregiver
-          )
-        );
+        updateMe({ display_name: name || null });
+        return { error: null };
+      },
+      saveMyPhoto: async (bytes) => {
+        if (!household || !userId) return { error: new Error('No household to save a photo in') };
+        const { path, error } = await savePhoto(household.id, userId, bytes);
+        if (error) return { error };
+        updateMe({ photo_path: path });
+        return { error: null };
+      },
+      removeMyPhoto: async () => {
+        if (!household || !userId) return { error: new Error('No household to remove from') };
+        const { error } = await removePhoto(household.id, userId);
+        if (error) return { error };
+        updateMe({ photo_path: null });
         return { error: null };
       },
       caregivers,
@@ -237,7 +274,7 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
         if (!household) return;
         setIsLoadingCaregivers(true);
         const fetched = await fetchHouseholdCaregivers(household.id);
-        setCaregivers(fetched);
+        setLoadedCaregivers({ householdId: household.id, list: fetched });
         setIsLoadingCaregivers(false);
       },
       inviteCaregiver: async (email) => {
@@ -246,9 +283,8 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
         if (error) return { error: new Error(toCalmInviteMessage(error)) };
         return { error: null };
       },
-    }),
-    [household, careRecipient, isLoading, loadFailed, caregivers, isLoadingCaregivers, userId]
-  );
+    };
+  }, [household, careRecipient, isLoading, loadFailed, caregivers, isLoadingCaregivers, userId]);
 
   return <HouseholdContext.Provider value={value}>{children}</HouseholdContext.Provider>;
 }
