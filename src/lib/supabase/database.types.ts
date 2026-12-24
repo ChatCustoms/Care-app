@@ -31,6 +31,8 @@ type CareRecipientRow = {
   date_of_birth: string | null;
   feed_interval_minutes: number;
   created_at: string;
+  /** Missing until 0011_care_recipient_photo.sql has been applied. */
+  photo_path?: string | null;
 };
 
 // Postgres `numeric` comes back from supabase-js as a string, not a number,
@@ -348,6 +350,10 @@ export type Database = {
       set_my_photo: {
         Args: { target_household_id: string; new_photo_path: string | null };
         Returns: undefined;
+      };
+      set_care_recipient_photo: {
+        Args: { target_care_recipient_id: string; new_photo_path: string | null };
+        Returns: CareRecipientRow;
       };
       rename_care_recipient: {
         Args: { target_care_recipient_id: string; new_name: string };

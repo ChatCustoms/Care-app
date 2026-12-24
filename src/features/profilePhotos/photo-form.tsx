@@ -6,25 +6,41 @@ import { Avatar } from '@/components/avatar';
 import { PrimaryButton } from '@/components/primary-button';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
-import { HouseholdCaregiver } from '@/features/households/api';
-import { useHousehold } from '@/features/households/household-provider';
-import { caregiverName } from '@/features/households/use-caregiver-name';
 
-import { CaregiverAvatar } from './caregiver-avatar';
 import { PhotoError, PreparedPhoto } from './photo-rules';
 import { preparePhoto } from './prepare-photo';
 
-const AVATAR_SIZE = 88;
+export const PHOTO_FORM_AVATAR_SIZE = 88;
 
 type Message = { text: string; isError: boolean };
 
-export function ProfilePhotoForm({ me }: { me: HouseholdCaregiver }) {
-  const { saveMyPhoto, removeMyPhoto } = useHousehold();
+type SaveResult = Promise<{ error: Error | null }>;
+
+export type PhotoFormProps = {
+  title: string;
+  /** Whose photo it is, for the initials behind a preview. */
+  name: string;
+  hasPhoto: boolean;
+  /** The saved photo, at PHOTO_FORM_AVATAR_SIZE. */
+  currentPhoto: React.ReactNode;
+  hint: string;
+  onSave: (bytes: ArrayBuffer) => SaveResult;
+  onRemove: () => SaveResult;
+};
+
+export function PhotoForm({
+  title,
+  name,
+  hasPhoto,
+  currentPhoto,
+  hint,
+  onSave,
+  onRemove,
+}: PhotoFormProps) {
   const [draft, setDraft] = useState<PreparedPhoto | null>(null);
   const [isConfirmingRemoval, setIsConfirmingRemoval] = useState(false);
   const [busy, setBusy] = useState<'preparing' | 'saving' | 'removing' | null>(null);
   const [message, setMessage] = useState<Message | null>(null);
-  const hasPhoto = Boolean(me.photo_path);
 
   // Lets go of an unsaved preview, including when leaving the screen.
   useEffect(() => () => draft?.dispose(), [draft]);
@@ -74,13 +90,13 @@ export function ProfilePhotoForm({ me }: { me: HouseholdCaregiver }) {
     if (!draft) return;
     setMessage(null);
     setBusy('saving');
-    const { error } = await saveMyPhoto(draft.bytes);
+    const { error } = await onSave(draft.bytes);
     setBusy(null);
     if (error) {
-      console.warn('Failed to save a profile photo', error.message);
+      console.warn('Failed to save a photo', error.message);
       setMessage({
         isError: true,
-        text: "Your photo wasn't saved. Please check your connection and try again.",
+        text: "The photo wasn't saved. Please check your connection and try again.",
       });
       return;
     }
@@ -91,13 +107,13 @@ export function ProfilePhotoForm({ me }: { me: HouseholdCaregiver }) {
   const handleRemove = async () => {
     setMessage(null);
     setBusy('removing');
-    const { error } = await removeMyPhoto();
+    const { error } = await onRemove();
     setBusy(null);
     if (error) {
-      console.warn('Failed to remove a profile photo', error.message);
+      console.warn('Failed to remove a photo', error.message);
       setMessage({
         isError: true,
-        text: "Your photo wasn't removed. Please check your connection and try again.",
+        text: "The photo wasn't removed. Please check your connection and try again.",
       });
       return;
     }
@@ -108,16 +124,16 @@ export function ProfilePhotoForm({ me }: { me: HouseholdCaregiver }) {
   const status = message
     ? message.text
     : busy === 'preparing'
-      ? 'Getting your photo ready…'
+      ? 'Getting the photo ready…'
       : busy === 'saving'
-        ? 'Saving your photo…'
+        ? 'Saving the photo…'
         : busy === 'removing'
-          ? 'Removing your photo…'
+          ? 'Removing the photo…'
           : draft
             ? 'Preview. Not saved yet.'
             : isConfirmingRemoval
-              ? 'Remove your photo? Your initials will show instead.'
-              : 'Only caregivers in your household can see it.';
+              ? 'Remove this photo? Initials will show instead.'
+              : hint;
 
   // The buttons keep their places and only change their words, so the keyboard
   // stays where it was. After "Remove photo", a second quick tap lands on
@@ -146,13 +162,13 @@ export function ProfilePhotoForm({ me }: { me: HouseholdCaregiver }) {
   return (
     <View style={styles.row}>
       {draft ? (
-        <Avatar uri={draft.previewUri} name={caregiverName(me)} size={AVATAR_SIZE} isDecorative />
+        <Avatar uri={draft.previewUri} name={name} size={PHOTO_FORM_AVATAR_SIZE} isDecorative />
       ) : (
-        <CaregiverAvatar caregiver={me} size={AVATAR_SIZE} />
+        currentPhoto
       )}
       <View style={styles.controls}>
         <ThemedText type="smallBold" headingLevel={3}>
-          Your photo
+          {title}
         </ThemedText>
         <ThemedText
           type="small"
@@ -164,7 +180,7 @@ export function ProfilePhotoForm({ me }: { me: HouseholdCaregiver }) {
         <View style={styles.buttons}>
           <PrimaryButton
             title={firstTitle}
-            accessibilityLabel={isConfirmingRemoval ? 'Remove my photo' : firstTitle}
+            accessibilityLabel={`${isConfirmingRemoval ? 'Yes, remove' : firstTitle}: ${title}`}
             variant={draft ? 'primary' : 'secondary'}
             onPress={draft ? handleSave : isConfirmingRemoval ? handleRemove : handleChoose}
             isLoading={busy !== null}
@@ -173,7 +189,7 @@ export function ProfilePhotoForm({ me }: { me: HouseholdCaregiver }) {
           {secondTitle ? (
             <PrimaryButton
               title={secondTitle}
-              accessibilityLabel={draft ? 'Cancel this photo' : secondTitle}
+              accessibilityLabel={`${secondTitle}: ${title}`}
               variant="secondary"
               onPress={handleSecond}
               disabled={busy !== null}

@@ -11,7 +11,7 @@ import { AppState } from 'react-native';
 
 import { useHousehold } from '@/features/households/household-provider';
 
-import { createPhotoUrls, PHOTO_URL_LIFETIME_SECONDS } from './api';
+import { createPhotoUrls, PHOTO_URL_LIFETIME_SECONDS, photoKey } from './api';
 
 const RENEW_AFTER_MS = (PHOTO_URL_LIFETIME_SECONDS - 5 * 60) * 1000;
 const RETRY_AFTER_MS = 60_000;
@@ -29,18 +29,21 @@ const NO_URLS = new Map<string, string>();
 // Photos are private, so showing one needs a link that expires. This keeps one
 // set of links for the household and replaces them before they run out.
 export function PhotoUrlsProvider({ children }: { children: React.ReactNode }) {
-  const { caregivers } = useHousehold();
-  const pathsKey = caregivers
-    .flatMap((caregiver) => caregiver.photo_path ?? [])
-    .sort()
-    .join('\n');
+  const { careRecipient, caregivers } = useHousehold();
+  const photoKeys = caregivers.flatMap(({ photo_path: path }) =>
+    path ? photoKey('profile-photos', path) : []
+  );
+  if (careRecipient?.photo_path) {
+    photoKeys.push(photoKey('care-recipient-photos', careRecipient.photo_path));
+  }
+  const joinedKeys = photoKeys.sort().join('\n');
 
-  const [loaded, setLoaded] = useState({ pathsKey: '', urls: NO_URLS });
+  const [loaded, setLoaded] = useState(NO_URLS);
   const [attempt, setAttempt] = useState(0);
   const requestedAt = useRef(0);
 
   useEffect(() => {
-    if (!pathsKey) return;
+    if (!joinedKeys) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout>;
     const renewIn = (ms: number) => {
@@ -48,15 +51,15 @@ export function PhotoUrlsProvider({ children }: { children: React.ReactNode }) {
     };
 
     requestedAt.current = Date.now();
-    createPhotoUrls(pathsKey.split('\n'))
+    createPhotoUrls(joinedKeys.split('\n'))
       .then((urls) => {
         if (cancelled) return;
-        setLoaded({ pathsKey, urls });
+        setLoaded(urls);
         renewIn(RENEW_AFTER_MS);
       })
       .catch((error) => {
         if (cancelled) return;
-        console.warn('Failed to load profile photos', (error as Error).message);
+        console.warn('Failed to load photos', (error as Error).message);
         requestedAt.current = 0;
         renewIn(RETRY_AFTER_MS);
       });
@@ -65,7 +68,7 @@ export function PhotoUrlsProvider({ children }: { children: React.ReactNode }) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [pathsKey, attempt]);
+  }, [joinedKeys, attempt]);
 
   // Timers stop while a phone is asleep, so check again on return.
   useEffect(() => {
@@ -85,7 +88,7 @@ export function PhotoUrlsProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   // Nothing is handed out once nobody has a photo, which includes signed out.
-  const urls = pathsKey ? loaded.urls : NO_URLS;
+  const urls = joinedKeys ? loaded : NO_URLS;
   const value = useMemo(() => ({ urls, reportFailure }), [urls, reportFailure]);
 
   return <PhotoUrlsContext.Provider value={value}>{children}</PhotoUrlsContext.Provider>;

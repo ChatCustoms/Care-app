@@ -3,7 +3,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Avatar } from '@/components/avatar';
 import { CardColumns } from '@/components/card-columns';
 import { CareCard } from '@/components/care-card';
 import { EmptyState } from '@/components/empty-state';
@@ -47,6 +46,7 @@ import {
   MedicationEvent,
 } from '@/features/medications/api';
 import { computeTodaysDoseSlots, DoseSlot, DoseSlotStatus } from '@/features/medications/logic';
+import { CareRecipientAvatar } from '@/features/profilePhotos/private-avatar';
 import { EditableRecord, RecordEditor } from '@/features/records/record-editor';
 import { useLayout } from '@/hooks/use-layout';
 import { useAppearanceStyle, useTheme } from '@/hooks/use-theme';
@@ -466,7 +466,7 @@ export default function TodayScreen() {
           <ScreenHeader
             eyebrow={getGreeting(now)}
             title={`Caring for ${careRecipient.name}`}
-            right={<Avatar name={careRecipient.name} size={48} />}
+            right={<CareRecipientAvatar careRecipient={careRecipient} size={48} />}
           />
 
           {loadFailed ? <LoadError hasOlderData={!isLoading} onRetry={refetch} /> : null}

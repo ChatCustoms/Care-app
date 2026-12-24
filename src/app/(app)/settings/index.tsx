@@ -24,8 +24,8 @@ import {
 import { useHousehold } from '@/features/households/household-provider';
 import { NameForm } from '@/features/households/name-form';
 import { caregiverName } from '@/features/households/use-caregiver-name';
-import { CaregiverAvatar } from '@/features/profilePhotos/caregiver-avatar';
-import { ProfilePhotoForm } from '@/features/profilePhotos/profile-photo-form';
+import { PHOTO_FORM_AVATAR_SIZE, PhotoForm } from '@/features/profilePhotos/photo-form';
+import { CaregiverAvatar, CareRecipientAvatar } from '@/features/profilePhotos/private-avatar';
 import { AppearanceCard } from '@/features/theme/appearance-card';
 import { useLayout } from '@/hooks/use-layout';
 import { FeedUnit } from '@/types';
@@ -42,6 +42,10 @@ export default function SettingsScreen() {
     inviteCaregiver,
     renameCareRecipient,
     saveMyName,
+    saveMyPhoto,
+    removeMyPhoto,
+    saveCareRecipientPhoto,
+    removeCareRecipientPhoto,
   } = useHousehold();
   const me = caregivers.find((caregiver) => caregiver.user_id === session?.user?.id);
   const [isSigningOut, setIsSigningOut] = useState(false);
@@ -167,6 +171,25 @@ export default function SettingsScreen() {
                         {careRecipient.name} was born {careRecipient.date_of_birth}
                       </ThemedText>
                     ) : null}
+                    {/* undefined, rather than null, means the database isn't set up for
+                        photos yet. The same goes for "Your photo" below. */}
+                    {careRecipient && careRecipient.photo_path !== undefined ? (
+                      <PhotoForm
+                        title={`Photo of ${careRecipient.name}`}
+                        name={careRecipient.name}
+                        hasPhoto={Boolean(careRecipient.photo_path)}
+                        currentPhoto={
+                          <CareRecipientAvatar
+                            careRecipient={careRecipient}
+                            size={PHOTO_FORM_AVATAR_SIZE}
+                            isDecorative
+                          />
+                        }
+                        hint="Shown on Today. Any caregiver in your household can see and change it."
+                        onSave={saveCareRecipientPhoto}
+                        onRemove={removeCareRecipientPhoto}
+                      />
+                    ) : null}
                     {careRecipient ? (
                       <NameForm
                         label="Name of the person you care for"
@@ -198,9 +221,19 @@ export default function SettingsScreen() {
                       </View>
                     ))}
 
-                    {/* undefined, rather than null, means the database isn't set up for
-                        photos yet. */}
-                    {me && me.photo_path !== undefined ? <ProfilePhotoForm me={me} /> : null}
+                    {me && me.photo_path !== undefined ? (
+                      <PhotoForm
+                        title="Your photo"
+                        name={caregiverName(me)}
+                        hasPhoto={Boolean(me.photo_path)}
+                        currentPhoto={
+                          <CaregiverAvatar caregiver={me} size={PHOTO_FORM_AVATAR_SIZE} />
+                        }
+                        hint="Only caregivers in your household can see it."
+                        onSave={saveMyPhoto}
+                        onRemove={removeMyPhoto}
+                      />
+                    ) : null}
 
                     <NameForm
                       label="Your name"
