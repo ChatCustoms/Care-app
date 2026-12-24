@@ -3,6 +3,7 @@ import { useCallback, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { CardColumns } from '@/components/card-columns';
 import { CareCard } from '@/components/care-card';
 import { ChipRow } from '@/components/chip-row';
 import { EmptyState } from '@/components/empty-state';
@@ -14,7 +15,7 @@ import { StatusPill } from '@/components/status-pill';
 import { TextButton } from '@/components/text-button';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Spacing, WebContentColumn } from '@/constants/theme';
+import { PageMaxWidth, Spacing } from '@/constants/theme';
 import { CareNote, fetchCareNotesSince } from '@/features/careNotes/api';
 import { fetchDiapersSince } from '@/features/diapers/api';
 import { DIAPER_TYPE_LABEL } from '@/features/diapers/logic';
@@ -35,6 +36,7 @@ import {
 } from '@/features/summary/logic';
 import { formatDuration, formatShortDate, pluralize, startOfRange } from '@/lib/dates/format';
 import { shareText } from '@/services/share/share-text';
+import { useLayout } from '@/hooks/use-layout';
 import { useAppearanceStyle, useTheme } from '@/hooks/use-theme';
 import { DiaperType } from '@/types';
 
@@ -79,6 +81,7 @@ function MedicationCounts({ summary }: { summary: MedicationSummary }) {
 }
 
 export default function SummaryScreen() {
+  const { columns, page } = useLayout();
   const theme = useTheme();
   const { controlRadius } = useAppearanceStyle();
   const { careRecipient } = useHousehold();
@@ -186,10 +189,28 @@ export default function SummaryScreen() {
     }
   };
 
+  // Two columns balance best with this under the medications.
+  const notesCard = summary ? (
+    <CareCard category="note" title="Notable Notes">
+      {summary.notableNotes.length === 0 ? (
+        <EmptyState title="No notable notes recorded." />
+      ) : (
+        summary.notableNotes.map((note) => (
+          <ThemedText key={note.id} type="default">
+            ★ {note.note}
+          </ThemedText>
+        ))
+      )}
+      <ThemedText type="small" themeColor="textSecondary">
+        {pluralize(summary.totalNoteCount, 'note')} recorded, {summary.notableNotes.length} notable
+      </ThemedText>
+    </CareCard>
+  ) : null;
+
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
-        <ScrollView ref={scrollRef} contentContainerStyle={styles.content}>
+        <ScrollView ref={scrollRef} contentContainerStyle={page}>
           <ScreenHeader title="Summary" subtitle={`${careRecipient.name} · ${rangeLabel}`} />
 
           <ChipRow options={RANGE_OPTIONS} activeKey={rangeDays} onSelect={handleSelectRange} />
@@ -203,85 +224,82 @@ export default function SummaryScreen() {
 
           {!summary ? null : (
             <>
-              <CareCard category="feed" title="Feeds">
-                {summary.feedSummary.totalCount === 0 ? (
-                  <EmptyState title="No feeds recorded." />
-                ) : (
+              <CardColumns
+                columns={columns}
+                first={
                   <>
-                    <ThemedText type="default">
-                      <ThemedText type="figure">{summary.feedSummary.totalCount}</ThemedText>{' '}
-                      {summary.feedSummary.totalCount === 1 ? 'feed' : 'feeds'} recorded
-                    </ThemedText>
-                    {Object.entries(summary.feedSummary.totalsByUnit).map(([unit, totals]) =>
-                      totals ? (
-                        <ThemedText key={unit} type="small" themeColor="textSecondary">
-                          {totals.total} {unit} across {pluralize(totals.count, 'feed')}
-                        </ThemedText>
-                      ) : null
-                    )}
-                    {summary.feedSummary.averageIntervalMinutes !== null ? (
-                      <ThemedText type="small" themeColor="textSecondary">
-                        Average time between recorded feeds:{' '}
-                        {formatDuration(summary.feedSummary.averageIntervalMinutes)}
-                      </ThemedText>
-                    ) : null}
+                    <CareCard category="feed" title="Feeds">
+                      {summary.feedSummary.totalCount === 0 ? (
+                        <EmptyState title="No feeds recorded." />
+                      ) : (
+                        <>
+                          <ThemedText type="default">
+                            <ThemedText type="figure">{summary.feedSummary.totalCount}</ThemedText>{' '}
+                            {summary.feedSummary.totalCount === 1 ? 'feed' : 'feeds'} recorded
+                          </ThemedText>
+                          {Object.entries(summary.feedSummary.totalsByUnit).map(([unit, totals]) =>
+                            totals ? (
+                              <ThemedText key={unit} type="small" themeColor="textSecondary">
+                                {totals.total} {unit} across {pluralize(totals.count, 'feed')}
+                              </ThemedText>
+                            ) : null
+                          )}
+                          {summary.feedSummary.averageIntervalMinutes !== null ? (
+                            <ThemedText type="small" themeColor="textSecondary">
+                              Average time between recorded feeds:{' '}
+                              {formatDuration(summary.feedSummary.averageIntervalMinutes)}
+                            </ThemedText>
+                          ) : null}
+                        </>
+                      )}
+                    </CareCard>
+
+                    <CareCard category="diaper" title="Diapers">
+                      <View style={styles.stats}>
+                        {(Object.keys(summary.diaperSummary) as DiaperType[]).map((type) => (
+                          <Stat
+                            key={type}
+                            label={DIAPER_TYPE_LABEL[type]}
+                            value={summary.diaperSummary[type]}
+                          />
+                        ))}
+                      </View>
+                    </CareCard>
                   </>
-                )}
-              </CareCard>
-
-              <CareCard category="diaper" title="Diapers">
-                <View style={styles.stats}>
-                  {(Object.keys(summary.diaperSummary) as DiaperType[]).map((type) => (
-                    <Stat
-                      key={type}
-                      label={DIAPER_TYPE_LABEL[type]}
-                      value={summary.diaperSummary[type]}
-                    />
-                  ))}
-                </View>
-              </CareCard>
-
-              <CareCard category="medication" title="Medications">
-                {summary.medicationSummaries.length === 0 ? (
-                  <EmptyState title="No medications tracked." />
-                ) : (
-                  summary.medicationSummaries.map((medication) => (
-                    <View key={medication.medicationId} style={styles.medicationRow}>
-                      <ThemedText type="default">
-                        {medication.name} · {medication.dosage}
-                        {medication.isRemoved ? ' (no longer tracked)' : ''}
-                      </ThemedText>
-                      <MedicationCounts summary={medication} />
-                    </View>
-                  ))
-                )}
-                {hasUnrecordedDoses(summary.medicationSummaries) ? (
-                  <ThemedText type="small" themeColor="textSecondary">
-                    {NOT_RECORDED_EXPLANATION}
-                  </ThemedText>
-                ) : null}
-              </CareCard>
-
-              <CareCard category="note" title="Notable Notes">
-                {summary.notableNotes.length === 0 ? (
-                  <EmptyState title="No notable notes recorded." />
-                ) : (
-                  summary.notableNotes.map((note) => (
-                    <ThemedText key={note.id} type="default">
-                      ★ {note.note}
-                    </ThemedText>
-                  ))
-                )}
-                <ThemedText type="small" themeColor="textSecondary">
-                  {pluralize(summary.totalNoteCount, 'note')} recorded,{' '}
-                  {summary.notableNotes.length} notable
-                </ThemedText>
-              </CareCard>
+                }
+                second={
+                  <>
+                    <CareCard category="medication" title="Medications">
+                      {summary.medicationSummaries.length === 0 ? (
+                        <EmptyState title="No medications tracked." />
+                      ) : (
+                        summary.medicationSummaries.map((medication) => (
+                          <View key={medication.medicationId} style={styles.medicationRow}>
+                            <ThemedText type="default">
+                              {medication.name} · {medication.dosage}
+                              {medication.isRemoved ? ' (no longer tracked)' : ''}
+                            </ThemedText>
+                            <MedicationCounts summary={medication} />
+                          </View>
+                        ))
+                      )}
+                      {hasUnrecordedDoses(summary.medicationSummaries) ? (
+                        <ThemedText type="small" themeColor="textSecondary">
+                          {NOT_RECORDED_EXPLANATION}
+                        </ThemedText>
+                      ) : null}
+                    </CareCard>
+                    {columns === 2 ? notesCard : null}
+                  </>
+                }
+                third={columns === 2 ? undefined : notesCard}
+              />
 
               {isPreviewing ? (
                 <CareCard
                   icon="share"
                   title="Review before sharing"
+                  style={columns > 1 && styles.previewWide}
                   onLayout={(event) =>
                     scrollRef.current?.scrollTo({ y: event.nativeEvent.layout.y, animated: true })
                   }
@@ -310,6 +328,7 @@ export default function SummaryScreen() {
               ) : (
                 <PrimaryButton
                   title="Share Summary"
+                  style={columns > 1 && styles.shareWide}
                   accessibilityHint="Shows a preview before anything is shared"
                   onPress={() => {
                     setShareMessage(null);
@@ -341,11 +360,6 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
   },
-  content: {
-    ...WebContentColumn,
-    padding: Spacing.three,
-    gap: Spacing.three,
-  },
   stats: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -358,6 +372,15 @@ const styles = StyleSheet.create({
   },
   medicationRow: {
     gap: 6,
+  },
+  // Beside a wide grid, a full-width button or line of text is hard to use.
+  previewWide: {
+    width: '100%',
+    maxWidth: PageMaxWidth.single,
+  },
+  shareWide: {
+    alignSelf: 'flex-start',
+    minWidth: 280,
   },
   previewText: {
     padding: Spacing.three,

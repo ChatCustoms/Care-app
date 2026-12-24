@@ -196,6 +196,9 @@ supabase/
   something is drawn, never its content, layout, text size or meaning.
 - `src/components/`: build screens from `ScreenHeader`, `CareCard`, `StatusPill`,
   `EmptyState`, `PrimaryButton` and `TextButton` rather than styling one-offs.
+- `src/hooks/use-layout.ts` decides navigation (bottom bar, rail or sidebar) and
+  how many columns fit, from the available width. Lay out groups of cards with
+  `CardColumns`, and screens that are only a form with `FormScreen`.
 - A dashed outline always means "nothing on record"; a solid status pill means
   someone is needed now.
 

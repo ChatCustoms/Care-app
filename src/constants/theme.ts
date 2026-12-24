@@ -9,7 +9,7 @@
  * actions — that's what gives each palette its distinct character.
  */
 
-import { Platform, type ViewStyle } from 'react-native';
+import { Platform } from 'react-native';
 
 export type ThemeTokens = {
   background: string;
@@ -329,14 +329,31 @@ export const Fonts = Platform.select({
   },
 });
 
-// Keeps content at a readable width in desktop browsers. Empty on native, so
-// phone layouts are untouched.
-export const WebContentColumn: ViewStyle =
-  Platform.OS === 'web' ? { width: '100%', maxWidth: 640, alignSelf: 'center' } : {};
+/**
+ * Where the layout changes, in window width. Read through `useLayout`, not
+ * directly, so navigation and content always change together.
+ */
+export const Breakpoints = {
+  rail: 1024,
+  sidebar: 1280,
+  /** These two are the width left beside the navigation. A column never gets
+      narrower than a card on a phone. */
+  twoColumns: 720,
+  threeColumns: 1180,
+} as const;
 
-// Narrower, for screens that are only a short form.
-export const WebFormColumn: ViewStyle =
-  Platform.OS === 'web' ? { width: '100%', maxWidth: 460, alignSelf: 'center' } : {};
+export const RAIL_WIDTH = 116;
+export const SIDEBAR_WIDTH = 224;
+
+/** The widest a page gets, so lines stay readable on a large monitor. */
+export const PageMaxWidth = {
+  form: 460,
+  single: 640,
+  columns: 1280,
+} as const;
+
+/** Space between cards once they sit side by side. */
+export const ColumnGap = 20;
 
 export const Spacing = {
   half: 2,

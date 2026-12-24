@@ -1,6 +1,6 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CareCard } from '@/components/care-card';
@@ -14,7 +14,7 @@ import { StatusPill } from '@/components/status-pill';
 import { TextButton, TextLink } from '@/components/text-button';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Spacing, WebContentColumn } from '@/constants/theme';
+import { PageMaxWidth, Spacing } from '@/constants/theme';
 import { useSession } from '@/features/auth/session-provider';
 import { fetchCareNotesSince } from '@/features/careNotes/api';
 import { fetchDiapersSince } from '@/features/diapers/api';
@@ -36,6 +36,7 @@ import {
   TimelineEntry,
   TimelineEntryType,
 } from '@/features/timeline/logic';
+import { useLayout } from '@/hooks/use-layout';
 import { useTheme } from '@/hooks/use-theme';
 import {
   calendarDaysBetween,
@@ -45,6 +46,13 @@ import {
   startOfRange,
 } from '@/lib/dates/format';
 import { DiaperType, MedicationEventStatus } from '@/types';
+
+// Keeps the filters in view beside a long list. React Native has no sticky
+// position, so in the native apps they scroll away with the page.
+const StickyOnWeb =
+  Platform.OS === 'web'
+    ? ({ position: 'sticky', top: Spacing.five } as unknown as ViewStyle)
+    : null;
 
 const WINDOW_INCREMENT_DAYS = 7;
 
@@ -108,10 +116,13 @@ function toEditable(entry: TimelineEntry): EditableRecord | null {
 function EntryRow({
   entry,
   isLast,
+  isWide,
   onChanged,
 }: {
   entry: TimelineEntry;
   isLast: boolean;
+  /** Puts who and when in a column of their own, to scan straight down. */
+  isWide: boolean;
   onChanged: () => void;
 }) {
   const theme = useTheme();
@@ -143,31 +154,37 @@ function EntryRow({
         {isLast ? null : <View style={[styles.railLine, { backgroundColor: theme.border }]} />}
       </View>
       <View style={[styles.entryText, !isLast && styles.entryTextSpaced]}>
-        <ThemedText type="default" style={styles.entryTitle}>
-          {entryTitle(entry)}
-        </ThemedText>
-        {medicationStatus ? (
-          <StatusPill
-            kind={medicationStatus === 'skipped' ? 'skipped' : 'recorded'}
-            label={MEDICATION_EVENT_STATUS_LABEL[medicationStatus]}
-          />
-        ) : null}
-        <ThemedText type="small" themeColor="textSecondary">
-          {dose}
-          {timePrefix}
-          {formatTime(entry.timestamp)}
-          {recordedBy(entryAuthorId(entry))}
-          {isEdited ? ' · Edited' : ''}
-        </ThemedText>
+        <View style={isWide ? styles.entryLine : styles.entryStack}>
+          <View style={[styles.entryStack, isWide && styles.entryMain]}>
+            <ThemedText type="default" style={styles.entryTitle}>
+              {entryTitle(entry)}
+            </ThemedText>
+            {medicationStatus ? (
+              <StatusPill
+                kind={medicationStatus === 'skipped' ? 'skipped' : 'recorded'}
+                label={MEDICATION_EVENT_STATUS_LABEL[medicationStatus]}
+              />
+            ) : null}
+          </View>
+          <ThemedText type="small" themeColor="textSecondary" style={isWide && styles.entryMeta}>
+            {dose}
+            {timePrefix}
+            {formatTime(entry.timestamp)}
+            {recordedBy(entryAuthorId(entry))}
+            {isEdited ? ' · Edited' : ''}
+          </ThemedText>
+        </View>
         {isEditing && editable ? (
-          <RecordEditor
-            target={editable}
-            onChanged={() => {
-              setIsEditing(false);
-              onChanged();
-            }}
-            onCancel={() => setIsEditing(false)}
-          />
+          <View style={styles.editor}>
+            <RecordEditor
+              target={editable}
+              onChanged={() => {
+                setIsEditing(false);
+                onChanged();
+              }}
+              onCancel={() => setIsEditing(false)}
+            />
+          </View>
         ) : null}
       </View>
       {canEdit && !isEditing ? (
@@ -176,12 +193,17 @@ function EntryRow({
           accessibilityLabel={`Edit ${entryTitle(entry)}, ${formatTime(entry.timestamp)}`}
           onPress={() => setIsEditing(true)}
         />
+      ) : isWide ? (
+        // Holds the place of Edit, so the column beside it stays lined up.
+        <View style={styles.editSpace} />
       ) : null}
     </View>
   );
 }
 
 export default function TimelineScreen() {
+  const { columns, navigation, page } = useLayout();
+  const hasSidePanel = columns > 1 && navigation !== 'bar';
   const { careRecipient } = useHousehold();
   const [windowDays, setWindowDays] = useState(WINDOW_INCREMENT_DAYS);
   const [entries, setEntries] = useState<TimelineEntry[]>([]);
@@ -276,66 +298,77 @@ export default function TimelineScreen() {
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
-        <ScrollView contentContainerStyle={styles.content}>
+        <ScrollView contentContainerStyle={page}>
           <ScreenHeader
             title="Timeline"
             subtitle={`${careRecipient.name} · ${formatShortDate(rangeStart, now)} to today`}
           />
 
-          <ChipRow options={FILTERS} activeKey={activeFilter} onSelect={setActiveFilter} />
+          <View style={hasSidePanel ? styles.panels : styles.stack}>
+            <View style={hasSidePanel && [styles.sidePanel, StickyOnWeb]}>
+              <ChipRow
+                options={FILTERS}
+                activeKey={activeFilter}
+                onSelect={setActiveFilter}
+                isStacked={hasSidePanel}
+              />
+            </View>
+            <View style={[styles.stack, hasSidePanel && styles.mainPanel]}>
+              {loadFailed ? (
+                <LoadError hasOlderData={!isLoading} onRetry={() => refetch(windowDays)} />
+              ) : null}
 
-          {loadFailed ? (
-            <LoadError hasOlderData={!isLoading} onRetry={() => refetch(windowDays)} />
-          ) : null}
+              {isLoading ? null : groups.length === 0 ? (
+                <EmptyState
+                  title={
+                    newestEarlier
+                      ? `No ${noun} recorded in the last ${windowDays} days.`
+                      : `No ${noun} recorded yet.`
+                  }
+                  description={
+                    newestEarlier
+                      ? `The most recent record is from ${formatDay(newestEarlier, now)}.`
+                      : 'Anything logged on Today will appear here.'
+                  }
+                />
+              ) : (
+                groups.map((group) => (
+                  <CareCard key={group.label} title={group.label}>
+                    <View>
+                      {group.entries.map((entry, index) => (
+                        <EntryRow
+                          key={`${entry.type}-${entry.id}`}
+                          entry={entry}
+                          isWide={columns > 1}
+                          isLast={index === group.entries.length - 1}
+                          onChanged={() => refetch(windowDays)}
+                        />
+                      ))}
+                    </View>
+                  </CareCard>
+                ))
+              )}
 
-          {isLoading ? null : groups.length === 0 ? (
-            <EmptyState
-              title={
-                newestEarlier
-                  ? `No ${noun} recorded in the last ${windowDays} days.`
-                  : `No ${noun} recorded yet.`
-              }
-              description={
-                newestEarlier
-                  ? `The most recent record is from ${formatDay(newestEarlier, now)}.`
-                  : 'Anything logged on Today will appear here.'
-              }
-            />
-          ) : (
-            groups.map((group) => (
-              <CareCard key={group.label} title={group.label}>
-                <View>
-                  {group.entries.map((entry, index) => (
-                    <EntryRow
-                      key={`${entry.type}-${entry.id}`}
-                      entry={entry}
-                      isLast={index === group.entries.length - 1}
-                      onChanged={() => refetch(windowDays)}
-                    />
-                  ))}
-                </View>
-              </CareCard>
-            ))
-          )}
-
-          {isLoading ? null : newestEarlier ? (
-            <PrimaryButton
-              title={
-                groups.length === 0
-                  ? `Show records from ${formatShortDate(newestEarlier, now)}`
-                  : 'Load earlier'
-              }
-              onPress={handleLoadEarlier}
-              isLoading={isLoadingMore}
-              variant="secondary"
-            />
-          ) : groups.length > 0 ? (
-            <ThemedText type="small" themeColor="textSecondary">
-              There are no earlier {activeFilter === 'all' ? 'records' : noun}.
-            </ThemedText>
-          ) : (
-            <TextLink href="/today" title="Go to Today" />
-          )}
+              {isLoading ? null : newestEarlier ? (
+                <PrimaryButton
+                  title={
+                    groups.length === 0
+                      ? `Show records from ${formatShortDate(newestEarlier, now)}`
+                      : 'Load earlier'
+                  }
+                  onPress={handleLoadEarlier}
+                  isLoading={isLoadingMore}
+                  variant="secondary"
+                />
+              ) : groups.length > 0 ? (
+                <ThemedText type="small" themeColor="textSecondary">
+                  There are no earlier {activeFilter === 'all' ? 'records' : noun}.
+                </ThemedText>
+              ) : (
+                <TextLink href="/today" title="Go to Today" />
+              )}
+            </View>
+          </View>
         </ScrollView>
       </SafeAreaView>
     </ThemedView>
@@ -348,11 +381,6 @@ const styles = StyleSheet.create({
   },
   safeArea: {
     flex: 1,
-  },
-  content: {
-    ...WebContentColumn,
-    padding: Spacing.three,
-    gap: Spacing.three,
   },
   entryRow: {
     flexDirection: 'row',
@@ -370,11 +398,50 @@ const styles = StyleSheet.create({
   entryText: {
     flex: 1,
     gap: Spacing.one,
+    minWidth: 0,
     // Lines the title up with the middle of its icon.
     paddingTop: 6,
   },
   entryTextSpaced: {
     paddingBottom: 18,
+  },
+  entryStack: {
+    gap: Spacing.one,
+  },
+  entryLine: {
+    flexDirection: 'row',
+    gap: Spacing.three,
+  },
+  entryMain: {
+    flex: 1,
+    minWidth: 0,
+  },
+  entryMeta: {
+    width: 232,
+    // Sits on the title's line, which is a little taller.
+    paddingTop: 2,
+  },
+  editSpace: {
+    width: Spacing.touchTarget,
+  },
+  editor: {
+    width: '100%',
+    maxWidth: PageMaxWidth.form,
+  },
+  stack: {
+    gap: Spacing.three,
+  },
+  panels: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Spacing.five,
+  },
+  sidePanel: {
+    width: 184,
+  },
+  mainPanel: {
+    flex: 1,
+    minWidth: 0,
   },
   entryTitle: {
     fontWeight: 600,

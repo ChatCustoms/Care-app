@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { CardColumns } from '@/components/card-columns';
 import { CareCard } from '@/components/care-card';
 import { PrimaryButton } from '@/components/primary-button';
 import { ScreenHeader } from '@/components/screen-header';
@@ -13,7 +14,6 @@ import { ThemedView } from '@/components/themed-view';
 import { UnitSelector } from '@/components/unit-selector';
 import { WebAppNotice } from '@/components/web-app-notice';
 import { MAX_FEED_INTERVAL_MINUTES, MIN_FEED_INTERVAL_MINUTES } from '@/constants/feeding';
-import { Spacing, WebContentColumn } from '@/constants/theme';
 import { useSession } from '@/features/auth/session-provider';
 import {
   createFeedPreset,
@@ -25,9 +25,11 @@ import { useHousehold } from '@/features/households/household-provider';
 import { NameForm } from '@/features/households/name-form';
 import { caregiverName } from '@/features/households/use-caregiver-name';
 import { AppearanceCard } from '@/features/theme/appearance-card';
+import { useLayout } from '@/hooks/use-layout';
 import { FeedUnit } from '@/types';
 
 export default function SettingsScreen() {
+  const { columns, page } = useLayout();
   const { session, signOut } = useSession();
   const {
     household,
@@ -146,160 +148,170 @@ export default function SettingsScreen() {
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
-        <ScrollView contentContainerStyle={styles.content}>
+        <ScrollView contentContainerStyle={page}>
           <ScreenHeader title="Settings" />
 
-          <AppearanceCard />
+          <CardColumns
+            columns={columns === 1 ? 1 : 2}
+            first={
+              <>
+                <AppearanceCard />
 
-          {household ? (
-            <CareCard icon="today" title="Household">
-              <ThemedText type="default">{household.name}</ThemedText>
-              {careRecipient?.date_of_birth ? (
-                <ThemedText type="small" themeColor="textSecondary">
-                  {careRecipient.name} was born {careRecipient.date_of_birth}
-                </ThemedText>
-              ) : null}
-              {careRecipient ? (
-                <NameForm
-                  label="Name of the person you care for"
-                  value={careRecipient.name}
-                  hint="Changes for everyone in your household."
-                  buttonTitle="Save Name"
-                  maxLength={60}
-                  isRequired
-                  onSave={renameCareRecipient}
-                />
-              ) : null}
-            </CareCard>
-          ) : null}
-
-          {household ? (
-            <CareCard icon="group" title="Caregivers">
-              {caregivers.map((caregiver) => (
-                <View key={caregiver.user_id}>
-                  <ThemedText type="default" style={styles.caregiverName}>
-                    {caregiverName(caregiver)}
-                    {caregiver.user_id === session?.user?.id ? ' (you)' : ''}
-                  </ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    {caregiver.email} · {caregiver.role}
-                  </ThemedText>
-                </View>
-              ))}
-
-              <NameForm
-                label="Your name"
-                value={me?.display_name ?? ''}
-                hint="Shown to your household next to what you log, instead of your email."
-                buttonTitle="Save Your Name"
-                maxLength={40}
-                isRequired={false}
-                onSave={saveMyName}
-              />
-
-              <View style={styles.addPresetForm}>
-                <TextField
-                  label="Invite a caregiver by email"
-                  value={inviteEmail}
-                  onChangeText={setInviteEmail}
-                  autoCapitalize="none"
-                  keyboardType="email-address"
-                />
-                {inviteError ? (
-                  <ThemedText type="small" themeColor="statusCritical">
-                    {inviteError}
-                  </ThemedText>
+                {household ? (
+                  <CareCard icon="today" title="Household">
+                    <ThemedText type="default">{household.name}</ThemedText>
+                    {careRecipient?.date_of_birth ? (
+                      <ThemedText type="small" themeColor="textSecondary">
+                        {careRecipient.name} was born {careRecipient.date_of_birth}
+                      </ThemedText>
+                    ) : null}
+                    {careRecipient ? (
+                      <NameForm
+                        label="Name of the person you care for"
+                        value={careRecipient.name}
+                        hint="Changes for everyone in your household."
+                        buttonTitle="Save Name"
+                        maxLength={60}
+                        isRequired
+                        onSave={renameCareRecipient}
+                      />
+                    ) : null}
+                  </CareCard>
                 ) : null}
-                {inviteSuccess ? (
-                  <ThemedText type="small" themeColor="textSecondary">
-                    Invite sent.
-                  </ThemedText>
+
+                {household ? (
+                  <CareCard icon="group" title="Caregivers">
+                    {caregivers.map((caregiver) => (
+                      <View key={caregiver.user_id}>
+                        <ThemedText type="default" style={styles.caregiverName}>
+                          {caregiverName(caregiver)}
+                          {caregiver.user_id === session?.user?.id ? ' (you)' : ''}
+                        </ThemedText>
+                        <ThemedText type="small" themeColor="textSecondary">
+                          {caregiver.email} · {caregiver.role}
+                        </ThemedText>
+                      </View>
+                    ))}
+
+                    <NameForm
+                      label="Your name"
+                      value={me?.display_name ?? ''}
+                      hint="Shown to your household next to what you log, instead of your email."
+                      buttonTitle="Save Your Name"
+                      maxLength={40}
+                      isRequired={false}
+                      onSave={saveMyName}
+                    />
+
+                    <View style={styles.addPresetForm}>
+                      <TextField
+                        label="Invite a caregiver by email"
+                        value={inviteEmail}
+                        onChangeText={setInviteEmail}
+                        autoCapitalize="none"
+                        keyboardType="email-address"
+                      />
+                      {inviteError ? (
+                        <ThemedText type="small" themeColor="statusCritical">
+                          {inviteError}
+                        </ThemedText>
+                      ) : null}
+                      {inviteSuccess ? (
+                        <ThemedText type="small" themeColor="textSecondary">
+                          Invite sent.
+                        </ThemedText>
+                      ) : null}
+                      <PrimaryButton
+                        title="Send Invite"
+                        variant="secondary"
+                        onPress={handleInvite}
+                        isLoading={isInviting}
+                      />
+                    </View>
+                  </CareCard>
                 ) : null}
+              </>
+            }
+            second={
+              <>
+                {careRecipient ? (
+                  <CareCard category="feed" title="Feed interval">
+                    <TextField
+                      label="Minutes between feeds"
+                      value={intervalInput}
+                      onChangeText={setIntervalInput}
+                      keyboardType="number-pad"
+                    />
+                    {intervalError ? (
+                      <ThemedText type="small" themeColor="statusCritical">
+                        {intervalError}
+                      </ThemedText>
+                    ) : null}
+                    <PrimaryButton
+                      title="Save Interval"
+                      variant="secondary"
+                      onPress={handleSaveInterval}
+                      isLoading={isSavingInterval}
+                    />
+                  </CareCard>
+                ) : null}
+
+                {careRecipient ? (
+                  <CareCard category="feed" title="Quick-log presets">
+                    {presets.map((preset) => (
+                      <View key={preset.id} style={styles.presetRow}>
+                        <ThemedText type="default">
+                          {preset.amount} {preset.unit}
+                        </ThemedText>
+                        <TextButton
+                          title={deletingPresetId === preset.id ? 'Removing…' : 'Remove'}
+                          destructive
+                          onPress={() => handleDeletePreset(preset)}
+                          disabled={deletingPresetId === preset.id}
+                          accessibilityLabel={`Remove ${preset.amount} ${preset.unit} preset`}
+                        />
+                      </View>
+                    ))}
+
+                    <View style={styles.addPresetForm}>
+                      <TextField
+                        label="Amount"
+                        value={newAmount}
+                        onChangeText={setNewAmount}
+                        keyboardType="decimal-pad"
+                      />
+                      <UnitSelector value={newUnit} onChange={setNewUnit} />
+                      {presetError ? (
+                        <ThemedText type="small" themeColor="statusCritical">
+                          {presetError}
+                        </ThemedText>
+                      ) : null}
+                      <PrimaryButton
+                        title="Add Preset"
+                        variant="secondary"
+                        onPress={handleAddPreset}
+                        isLoading={isAddingPreset}
+                      />
+                    </View>
+                  </CareCard>
+                ) : null}
+
+                {careRecipient ? (
+                  <CareCard category="medication" title="Medications">
+                    <TextLink href="/settings/medications" title="Manage medications" />
+                  </CareCard>
+                ) : null}
+
+                <WebAppNotice />
+
                 <PrimaryButton
-                  title="Send Invite"
+                  title="Sign Out"
                   variant="secondary"
-                  onPress={handleInvite}
-                  isLoading={isInviting}
+                  onPress={handleSignOut}
+                  isLoading={isSigningOut}
                 />
-              </View>
-            </CareCard>
-          ) : null}
-
-          {careRecipient ? (
-            <CareCard category="feed" title="Feed interval">
-              <TextField
-                label="Minutes between feeds"
-                value={intervalInput}
-                onChangeText={setIntervalInput}
-                keyboardType="number-pad"
-              />
-              {intervalError ? (
-                <ThemedText type="small" themeColor="statusCritical">
-                  {intervalError}
-                </ThemedText>
-              ) : null}
-              <PrimaryButton
-                title="Save Interval"
-                variant="secondary"
-                onPress={handleSaveInterval}
-                isLoading={isSavingInterval}
-              />
-            </CareCard>
-          ) : null}
-
-          {careRecipient ? (
-            <CareCard category="feed" title="Quick-log presets">
-              {presets.map((preset) => (
-                <View key={preset.id} style={styles.presetRow}>
-                  <ThemedText type="default">
-                    {preset.amount} {preset.unit}
-                  </ThemedText>
-                  <TextButton
-                    title={deletingPresetId === preset.id ? 'Removing…' : 'Remove'}
-                    destructive
-                    onPress={() => handleDeletePreset(preset)}
-                    disabled={deletingPresetId === preset.id}
-                    accessibilityLabel={`Remove ${preset.amount} ${preset.unit} preset`}
-                  />
-                </View>
-              ))}
-
-              <View style={styles.addPresetForm}>
-                <TextField
-                  label="Amount"
-                  value={newAmount}
-                  onChangeText={setNewAmount}
-                  keyboardType="decimal-pad"
-                />
-                <UnitSelector value={newUnit} onChange={setNewUnit} />
-                {presetError ? (
-                  <ThemedText type="small" themeColor="statusCritical">
-                    {presetError}
-                  </ThemedText>
-                ) : null}
-                <PrimaryButton
-                  title="Add Preset"
-                  variant="secondary"
-                  onPress={handleAddPreset}
-                  isLoading={isAddingPreset}
-                />
-              </View>
-            </CareCard>
-          ) : null}
-
-          {careRecipient ? (
-            <CareCard category="medication" title="Medications">
-              <TextLink href="/settings/medications" title="Manage medications" />
-            </CareCard>
-          ) : null}
-
-          <WebAppNotice />
-
-          <PrimaryButton
-            title="Sign Out"
-            variant="secondary"
-            onPress={handleSignOut}
-            isLoading={isSigningOut}
+              </>
+            }
           />
         </ScrollView>
       </SafeAreaView>
@@ -313,11 +325,6 @@ const styles = StyleSheet.create({
   },
   safeArea: {
     flex: 1,
-  },
-  content: {
-    ...WebContentColumn,
-    padding: Spacing.three,
-    gap: Spacing.three,
   },
   caregiverName: {
     fontWeight: 600,

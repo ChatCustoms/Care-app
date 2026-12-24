@@ -1,9 +1,11 @@
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { CardColumns } from '@/components/card-columns';
 import { CareCard } from '@/components/care-card';
+import { EmptyState } from '@/components/empty-state';
 import { PrimaryButton } from '@/components/primary-button';
 import { ScreenHeader } from '@/components/screen-header';
 import { TextButton, TextLink } from '@/components/text-button';
@@ -11,7 +13,7 @@ import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { ToggleRow } from '@/components/toggle-row';
-import { Spacing, WebContentColumn } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import {
   createMedication,
   deactivateMedication,
@@ -20,12 +22,16 @@ import {
   updateMedication,
 } from '@/features/medications/api';
 import { useHousehold } from '@/features/households/household-provider';
+import { useLayout } from '@/hooks/use-layout';
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 export default function MedicationsScreen() {
+  const { columns, page } = useLayout();
   const { careRecipient } = useHousehold();
   const [medications, setMedications] = useState<Medication[]>([]);
+  const [isLoaded, setIsLoaded] = useState(false);
+  const scrollRef = useRef<ScrollView>(null);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -39,7 +45,10 @@ export default function MedicationsScreen() {
 
   const refetch = useCallback(() => {
     if (!careRecipient) return;
-    fetchActiveMedications(careRecipient.id).then(setMedications);
+    fetchActiveMedications(careRecipient.id).then((fetched) => {
+      setMedications(fetched);
+      setIsLoaded(true);
+    });
   }, [careRecipient]);
 
   useFocusEffect(
@@ -70,6 +79,8 @@ export default function MedicationsScreen() {
         : ['']
     );
     setFormError(null);
+    // Side by side, the form is at the top and may be out of view.
+    if (columns > 1) scrollRef.current?.scrollTo({ y: 0, animated: true });
   };
 
   const handleSave = async () => {
@@ -146,118 +157,126 @@ export default function MedicationsScreen() {
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
-        <ScrollView contentContainerStyle={styles.content}>
+        <ScrollView ref={scrollRef} contentContainerStyle={page}>
           <TextLink href="/settings" title="← Back to Settings" />
 
           <ScreenHeader title="Medications" />
 
-          {medications.length > 0 ? (
-            <CareCard category="medication" title="Tracked now">
-              {medications.map((medication) => (
-                <View key={medication.id} style={styles.medicationRow}>
-                  <View style={styles.medicationInfo}>
-                    <ThemedText type="default" style={styles.medicationName}>
-                      {medication.name} · {medication.dosage}
-                    </ThemedText>
-                    <ThemedText type="small" themeColor="textSecondary">
-                      {medication.is_prn
-                        ? 'As needed'
-                        : medication.schedule_times.map((t) => t.slice(0, 5)).join(', ')}
-                    </ThemedText>
-                  </View>
-                  <View style={styles.rowActions}>
-                    <TextButton
-                      title="Edit"
-                      onPress={() => startEditing(medication)}
-                      accessibilityLabel={`Edit ${medication.name}`}
-                    />
-                    <TextButton
-                      title={removingId === medication.id ? 'Removing…' : 'Remove'}
-                      destructive
-                      onPress={() => handleRemove(medication)}
-                      disabled={removingId === medication.id}
-                      accessibilityLabel={`Remove ${medication.name}`}
-                    />
-                  </View>
-                </View>
-              ))}
-            </CareCard>
-          ) : null}
-
-          <CareCard icon="add" title={editingId ? 'Edit medication' : 'Add a medication'}>
-            <TextField label="Name" value={name} onChangeText={setName} />
-            <TextField
-              label="Dosage"
-              value={dosage}
-              onChangeText={setDosage}
-              placeholder="e.g. 5mg"
-            />
-            <TextField
-              label="Instructions (optional)"
-              value={instructions}
-              onChangeText={setInstructions}
-            />
-
-            <ToggleRow label="As needed (no schedule)" value={isPrn} onValueChange={setIsPrn} />
-
-            {!isPrn ? (
-              <View style={styles.timesSection}>
-                <ThemedText type="smallBold" themeColor="textSecondary">
-                  Scheduled times
-                </ThemedText>
-                {scheduleTimes.map((time, index) => (
-                  <View key={index} style={styles.timeRow}>
-                    <View style={styles.timeField}>
-                      <TextField
-                        label={`Time ${index + 1} (HH:MM)`}
-                        value={time}
-                        onChangeText={(value) =>
-                          setScheduleTimes((current) =>
-                            current.map((t, i) => (i === index ? value : t))
-                          )
-                        }
-                        keyboardType="numbers-and-punctuation"
-                      />
+          <CardColumns
+            columns={columns === 1 ? 1 : 2}
+            first={
+              medications.length > 0 ? (
+                <CareCard category="medication" title="Tracked now">
+                  {medications.map((medication) => (
+                    <View key={medication.id} style={styles.medicationRow}>
+                      <View style={styles.medicationInfo}>
+                        <ThemedText type="default" style={styles.medicationName}>
+                          {medication.name} · {medication.dosage}
+                        </ThemedText>
+                        <ThemedText type="small" themeColor="textSecondary">
+                          {medication.is_prn
+                            ? 'As needed'
+                            : medication.schedule_times.map((t) => t.slice(0, 5)).join(', ')}
+                        </ThemedText>
+                      </View>
+                      <View style={styles.rowActions}>
+                        <TextButton
+                          title="Edit"
+                          onPress={() => startEditing(medication)}
+                          accessibilityLabel={`Edit ${medication.name}`}
+                        />
+                        <TextButton
+                          title={removingId === medication.id ? 'Removing…' : 'Remove'}
+                          destructive
+                          onPress={() => handleRemove(medication)}
+                          disabled={removingId === medication.id}
+                          accessibilityLabel={`Remove ${medication.name}`}
+                        />
+                      </View>
                     </View>
-                    <View>
-                      <TextButton
-                        title="Remove"
-                        destructive
-                        onPress={() =>
-                          setScheduleTimes((current) => current.filter((_, i) => i !== index))
-                        }
-                        accessibilityLabel={`Remove time ${index + 1}`}
-                      />
-                    </View>
-                  </View>
-                ))}
-                <TextButton
-                  title="+ Add another time"
-                  onPress={() => setScheduleTimes((current) => [...current, ''])}
-                  accessibilityLabel="Add another time"
+                  ))}
+                </CareCard>
+              ) : columns > 1 && isLoaded ? (
+                <EmptyState title="No medications tracked yet." />
+              ) : null
+            }
+            second={
+              <CareCard icon="add" title={editingId ? 'Edit medication' : 'Add a medication'}>
+                <TextField label="Name" value={name} onChangeText={setName} />
+                <TextField
+                  label="Dosage"
+                  value={dosage}
+                  onChangeText={setDosage}
+                  placeholder="e.g. 5mg"
                 />
-              </View>
-            ) : null}
+                <TextField
+                  label="Instructions (optional)"
+                  value={instructions}
+                  onChangeText={setInstructions}
+                />
 
-            {formError ? (
-              <ThemedText type="small" themeColor="statusCritical">
-                {formError}
-              </ThemedText>
-            ) : null}
+                <ToggleRow label="As needed (no schedule)" value={isPrn} onValueChange={setIsPrn} />
 
-            <PrimaryButton
-              title={editingId ? 'Save Changes' : 'Add Medication'}
-              onPress={handleSave}
-              isLoading={isSaving}
-            />
-            {editingId ? (
-              <TextButton
-                title="Cancel editing"
-                onPress={resetForm}
-                accessibilityLabel="Cancel editing"
-              />
-            ) : null}
-          </CareCard>
+                {!isPrn ? (
+                  <View style={styles.timesSection}>
+                    <ThemedText type="smallBold" themeColor="textSecondary">
+                      Scheduled times
+                    </ThemedText>
+                    {scheduleTimes.map((time, index) => (
+                      <View key={index} style={styles.timeRow}>
+                        <View style={styles.timeField}>
+                          <TextField
+                            label={`Time ${index + 1} (HH:MM)`}
+                            value={time}
+                            onChangeText={(value) =>
+                              setScheduleTimes((current) =>
+                                current.map((t, i) => (i === index ? value : t))
+                              )
+                            }
+                            keyboardType="numbers-and-punctuation"
+                          />
+                        </View>
+                        <View>
+                          <TextButton
+                            title="Remove"
+                            destructive
+                            onPress={() =>
+                              setScheduleTimes((current) => current.filter((_, i) => i !== index))
+                            }
+                            accessibilityLabel={`Remove time ${index + 1}`}
+                          />
+                        </View>
+                      </View>
+                    ))}
+                    <TextButton
+                      title="+ Add another time"
+                      onPress={() => setScheduleTimes((current) => [...current, ''])}
+                      accessibilityLabel="Add another time"
+                    />
+                  </View>
+                ) : null}
+
+                {formError ? (
+                  <ThemedText type="small" themeColor="statusCritical">
+                    {formError}
+                  </ThemedText>
+                ) : null}
+
+                <PrimaryButton
+                  title={editingId ? 'Save Changes' : 'Add Medication'}
+                  onPress={handleSave}
+                  isLoading={isSaving}
+                />
+                {editingId ? (
+                  <TextButton
+                    title="Cancel editing"
+                    onPress={resetForm}
+                    accessibilityLabel="Cancel editing"
+                  />
+                ) : null}
+              </CareCard>
+            }
+          />
         </ScrollView>
       </SafeAreaView>
     </ThemedView>
@@ -270,11 +289,6 @@ const styles = StyleSheet.create({
   },
   safeArea: {
     flex: 1,
-  },
-  content: {
-    ...WebContentColumn,
-    padding: Spacing.three,
-    gap: Spacing.three,
   },
   medicationRow: {
     flexDirection: 'row',

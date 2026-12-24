@@ -1,5 +1,5 @@
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -11,6 +11,7 @@ import {
   updateAppointment,
 } from '@/features/appointments/api';
 import { describePastStatus, groupAppointments } from '@/features/appointments/logic';
+import { CardColumns } from '@/components/card-columns';
 import { CareCard } from '@/components/care-card';
 import { ChipRow } from '@/components/chip-row';
 import { EmptyState } from '@/components/empty-state';
@@ -22,8 +23,9 @@ import { TextButton } from '@/components/text-button';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Spacing, WebContentColumn } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import { useHousehold } from '@/features/households/household-provider';
+import { useLayout } from '@/hooks/use-layout';
 import { useAppearanceStyle, useTheme } from '@/hooks/use-theme';
 import { formatDayAndTime } from '@/lib/dates/format';
 import { combineDateAndTime, dateInputValue, timeInputValue } from '@/lib/dates/input';
@@ -70,6 +72,7 @@ function DateTile({ date, isPast = false }: { date: Date; isPast?: boolean }) {
 }
 
 export default function AppointmentsScreen() {
+  const { columns, page } = useLayout();
   const { careRecipient } = useHousehold();
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -86,6 +89,8 @@ export default function AppointmentsScreen() {
   const [isSaving, setIsSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
+
+  const scrollRef = useRef<ScrollView>(null);
 
   const refetch = useCallback(async () => {
     if (!careRecipient) return;
@@ -128,6 +133,8 @@ export default function AppointmentsScreen() {
     setStatus(appointment.status as AppointmentStatus);
     setNotes(appointment.notes ?? '');
     setFormError(null);
+    // Side by side, the form is at the top and may be out of view.
+    if (columns > 1) scrollRef.current?.scrollTo({ y: 0, animated: true });
   };
 
   const handleSave = async () => {
@@ -192,140 +199,152 @@ export default function AppointmentsScreen() {
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
-        <ScrollView contentContainerStyle={styles.content}>
+        <ScrollView ref={scrollRef} contentContainerStyle={page}>
           <ScreenHeader title="Appointments" subtitle={`For ${careRecipient.name}`} />
 
           {loadFailed ? <LoadError hasOlderData={!isLoading} onRetry={refetch} /> : null}
 
-          <CareCard category="appointment" title="Upcoming">
-            {!isLoading && upcoming.length === 0 ? (
-              <EmptyState title="No upcoming appointments." />
-            ) : null}
-            {upcoming.map((appointment) => (
-              <View key={appointment.id} style={styles.appointmentRow}>
-                <DateTile date={new Date(appointment.scheduled_at)} />
-                <View style={styles.appointmentInfo}>
-                  <ThemedText type="default" style={styles.appointmentTitle}>
-                    {appointment.title}
-                  </ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    {formatDayAndTime(new Date(appointment.scheduled_at), now)}
-                    {appointment.provider ? ` · ${appointment.provider}` : ''}
-                    {appointment.location ? ` · ${appointment.location}` : ''}
-                  </ThemedText>
-                  <View style={styles.rowActions}>
-                    <TextButton
-                      title="Edit"
-                      onPress={() => startEditing(appointment)}
-                      accessibilityLabel={`Edit ${appointment.title}`}
+          <CardColumns
+            columns={columns === 1 ? 1 : 2}
+            first={
+              <>
+                <CareCard category="appointment" title="Upcoming">
+                  {!isLoading && upcoming.length === 0 ? (
+                    <EmptyState title="No upcoming appointments." />
+                  ) : null}
+                  {upcoming.map((appointment) => (
+                    <View key={appointment.id} style={styles.appointmentRow}>
+                      <DateTile date={new Date(appointment.scheduled_at)} />
+                      <View style={styles.appointmentInfo}>
+                        <ThemedText type="default" style={styles.appointmentTitle}>
+                          {appointment.title}
+                        </ThemedText>
+                        <ThemedText type="small" themeColor="textSecondary">
+                          {formatDayAndTime(new Date(appointment.scheduled_at), now)}
+                          {appointment.provider ? ` · ${appointment.provider}` : ''}
+                          {appointment.location ? ` · ${appointment.location}` : ''}
+                        </ThemedText>
+                        <View style={styles.rowActions}>
+                          <TextButton
+                            title="Edit"
+                            onPress={() => startEditing(appointment)}
+                            accessibilityLabel={`Edit ${appointment.title}`}
+                          />
+                          <TextButton
+                            title={cancellingId === appointment.id ? 'Cancelling…' : 'Cancel'}
+                            destructive
+                            onPress={() => handleCancel(appointment)}
+                            disabled={cancellingId === appointment.id}
+                            accessibilityLabel={`Cancel ${appointment.title}`}
+                          />
+                        </View>
+                      </View>
+                    </View>
+                  ))}
+                </CareCard>
+
+                <CareCard icon="timeline" title="Past and cancelled">
+                  {!isLoading && past.length === 0 ? (
+                    <EmptyState title="No past or cancelled appointments." />
+                  ) : null}
+                  {past.map((appointment) => (
+                    <View key={appointment.id} style={styles.appointmentRow}>
+                      <DateTile date={new Date(appointment.scheduled_at)} isPast />
+                      <View style={styles.appointmentInfo}>
+                        <ThemedText type="default" style={styles.appointmentTitle}>
+                          {appointment.title}
+                        </ThemedText>
+                        <ThemedText type="small" themeColor="textSecondary">
+                          {formatDayAndTime(new Date(appointment.scheduled_at), now)}
+                        </ThemedText>
+                        <StatusPill
+                          kind={PAST_STATUS_KIND[appointment.status as AppointmentStatus]}
+                          label={describePastStatus(appointment.status as AppointmentStatus)}
+                        />
+                        {appointment.notes ? (
+                          <ThemedText type="small">{appointment.notes}</ThemedText>
+                        ) : null}
+                        <TextButton
+                          title="Edit"
+                          onPress={() => startEditing(appointment)}
+                          accessibilityLabel={`Edit ${appointment.title}`}
+                        />
+                      </View>
+                    </View>
+                  ))}
+                </CareCard>
+              </>
+            }
+            second={
+              <CareCard icon="add" title={editingId ? 'Edit appointment' : 'Add an appointment'}>
+                <TextField label="Title" value={title} onChangeText={setTitle} />
+                <TextField
+                  label="Provider (optional)"
+                  value={provider}
+                  onChangeText={setProvider}
+                  placeholder="e.g. Dr. Patel"
+                />
+                <TextField
+                  label="Location (optional)"
+                  value={location}
+                  onChangeText={setLocation}
+                />
+                <View style={styles.dateTimeRow}>
+                  <View style={styles.dateTimeField}>
+                    <TextField
+                      label="Date (YYYY-MM-DD)"
+                      value={dateStr}
+                      onChangeText={setDateStr}
+                      keyboardType="numbers-and-punctuation"
                     />
-                    <TextButton
-                      title={cancellingId === appointment.id ? 'Cancelling…' : 'Cancel'}
-                      destructive
-                      onPress={() => handleCancel(appointment)}
-                      disabled={cancellingId === appointment.id}
-                      accessibilityLabel={`Cancel ${appointment.title}`}
+                  </View>
+                  <View style={styles.dateTimeField}>
+                    <TextField
+                      label="Time (HH:MM)"
+                      value={timeStr}
+                      onChangeText={setTimeStr}
+                      keyboardType="numbers-and-punctuation"
                     />
                   </View>
                 </View>
-              </View>
-            ))}
-          </CareCard>
 
-          <CareCard icon="timeline" title="Past and cancelled">
-            {!isLoading && past.length === 0 ? (
-              <EmptyState title="No past or cancelled appointments." />
-            ) : null}
-            {past.map((appointment) => (
-              <View key={appointment.id} style={styles.appointmentRow}>
-                <DateTile date={new Date(appointment.scheduled_at)} isPast />
-                <View style={styles.appointmentInfo}>
-                  <ThemedText type="default" style={styles.appointmentTitle}>
-                    {appointment.title}
+                {editingId ? (
+                  <View style={styles.statusSection}>
+                    <ThemedText type="smallBold" themeColor="textSecondary">
+                      Status
+                    </ThemedText>
+                    <ChipRow options={STATUS_OPTIONS} activeKey={status} onSelect={setStatus} />
+                  </View>
+                ) : null}
+
+                <TextField
+                  label="Post-visit notes (optional)"
+                  value={notes}
+                  onChangeText={setNotes}
+                  multiline
+                />
+
+                {formError ? (
+                  <ThemedText type="small" themeColor="statusCritical">
+                    {formError}
                   </ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    {formatDayAndTime(new Date(appointment.scheduled_at), now)}
-                  </ThemedText>
-                  <StatusPill
-                    kind={PAST_STATUS_KIND[appointment.status as AppointmentStatus]}
-                    label={describePastStatus(appointment.status as AppointmentStatus)}
-                  />
-                  {appointment.notes ? (
-                    <ThemedText type="small">{appointment.notes}</ThemedText>
-                  ) : null}
+                ) : null}
+
+                <PrimaryButton
+                  title={editingId ? 'Save Changes' : 'Add Appointment'}
+                  onPress={handleSave}
+                  isLoading={isSaving}
+                />
+                {editingId ? (
                   <TextButton
-                    title="Edit"
-                    onPress={() => startEditing(appointment)}
-                    accessibilityLabel={`Edit ${appointment.title}`}
+                    title="Cancel editing"
+                    onPress={resetForm}
+                    accessibilityLabel="Cancel editing"
                   />
-                </View>
-              </View>
-            ))}
-          </CareCard>
-
-          <CareCard icon="add" title={editingId ? 'Edit appointment' : 'Add an appointment'}>
-            <TextField label="Title" value={title} onChangeText={setTitle} />
-            <TextField
-              label="Provider (optional)"
-              value={provider}
-              onChangeText={setProvider}
-              placeholder="e.g. Dr. Patel"
-            />
-            <TextField label="Location (optional)" value={location} onChangeText={setLocation} />
-            <View style={styles.dateTimeRow}>
-              <View style={styles.dateTimeField}>
-                <TextField
-                  label="Date (YYYY-MM-DD)"
-                  value={dateStr}
-                  onChangeText={setDateStr}
-                  keyboardType="numbers-and-punctuation"
-                />
-              </View>
-              <View style={styles.dateTimeField}>
-                <TextField
-                  label="Time (HH:MM)"
-                  value={timeStr}
-                  onChangeText={setTimeStr}
-                  keyboardType="numbers-and-punctuation"
-                />
-              </View>
-            </View>
-
-            {editingId ? (
-              <View style={styles.statusSection}>
-                <ThemedText type="smallBold" themeColor="textSecondary">
-                  Status
-                </ThemedText>
-                <ChipRow options={STATUS_OPTIONS} activeKey={status} onSelect={setStatus} />
-              </View>
-            ) : null}
-
-            <TextField
-              label="Post-visit notes (optional)"
-              value={notes}
-              onChangeText={setNotes}
-              multiline
-            />
-
-            {formError ? (
-              <ThemedText type="small" themeColor="statusCritical">
-                {formError}
-              </ThemedText>
-            ) : null}
-
-            <PrimaryButton
-              title={editingId ? 'Save Changes' : 'Add Appointment'}
-              onPress={handleSave}
-              isLoading={isSaving}
-            />
-            {editingId ? (
-              <TextButton
-                title="Cancel editing"
-                onPress={resetForm}
-                accessibilityLabel="Cancel editing"
-              />
-            ) : null}
-          </CareCard>
+                ) : null}
+              </CareCard>
+            }
+          />
         </ScrollView>
       </SafeAreaView>
     </ThemedView>
@@ -338,11 +357,6 @@ const styles = StyleSheet.create({
   },
   safeArea: {
     flex: 1,
-  },
-  content: {
-    ...WebContentColumn,
-    padding: Spacing.three,
-    gap: Spacing.three,
   },
   appointmentRow: {
     flexDirection: 'row',
