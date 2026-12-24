@@ -35,7 +35,7 @@ export default function SignInScreen() {
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
-        <ScreenHeader eyebrow="Care App" title="Sign In" />
+        <ScreenHeader eyebrow="MaddieLog" title="Sign In" />
 
         <CareCard>
           <TextField

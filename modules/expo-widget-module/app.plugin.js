@@ -24,7 +24,7 @@ function withCareWidgetReceiver(config) {
       $: {
         'android:name': 'expo.modules.widgetmodule.CareWidgetReceiver',
         'android:exported': 'false',
-        'android:label': 'Care App',
+        'android:label': 'MaddieLog',
       },
       'intent-filter': [
         {

@@ -40,7 +40,7 @@ export default function Root({ children }: PropsWithChildren) {
         <meta name="theme-color" media="(prefers-color-scheme: dark)" content={dark.background} />
         {/* Safari takes the Home Screen icon and name from these. */}
         <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-        <meta name="apple-mobile-web-app-title" content="Care App" />
+        <meta name="apple-mobile-web-app-title" content="MaddieLog" />
         <ScrollViewStyleReset />
         <style dangerouslySetInnerHTML={{ __html: initialBackground }} />
         {process.env.NODE_ENV === 'production' ? (
@@ -49,7 +49,7 @@ export default function Root({ children }: PropsWithChildren) {
         {headNodes}
       </head>
       <body {...bodyAttributes}>
-        <noscript>Care App needs JavaScript to run. Please enable it and reload.</noscript>
+        <noscript>MaddieLog needs JavaScript to run. Please enable it and reload.</noscript>
         {children}
         {bodyNodes}
       </body>

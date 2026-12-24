@@ -17,15 +17,15 @@ const withoutPushEntitlement: ConfigPlugin = (config) =>
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
-  name: 'Care App',
+  name: 'MaddieLog',
   slug: 'care-app',
   version: '1.0.0',
   orientation: 'portrait',
-  icon: './assets/images/icon.png',
+  icon: './assets/images/maddielog-icon.png',
   scheme: 'careapp',
   userInterfaceStyle: 'automatic',
   ios: {
-    icon: './assets/expo.icon',
+    icon: './assets/images/maddielog-icon.png',
     bundleIdentifier: 'com.stephanochatham.careapp',
     // Personal Team (free Apple ID, no paid Developer Program) — needed for
     // the widget's App Group entitlement to provision on a real device.
@@ -43,9 +43,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   android: {
     package: 'com.stephanochatham.careapp',
     adaptiveIcon: {
-      backgroundColor: '#E6F4FE',
+      backgroundColor: '#F7F4EB',
+      // Smaller than the main icon: Android crops this one to a circle.
       foregroundImage: './assets/images/android-icon-foreground.png',
-      backgroundImage: './assets/images/android-icon-background.png',
       monochromeImage: './assets/images/android-icon-monochrome.png',
     },
     predictiveBackGestureEnabled: false,
@@ -69,9 +69,14 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       'expo-splash-screen',
       {
-        backgroundColor: '#208AEF',
+        // The default palette's background, so the app opens without a flash.
+        backgroundColor: '#FBFAF6',
         image: './assets/images/splash-icon.png',
-        imageWidth: 76,
+        imageWidth: 160,
+        dark: {
+          backgroundColor: '#1B1D18',
+          image: './assets/images/splash-icon-dark.png',
+        },
       },
     ],
   ],

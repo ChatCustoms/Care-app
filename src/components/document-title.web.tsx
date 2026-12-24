@@ -21,7 +21,7 @@ export function DocumentTitle(): React.ReactNode {
   const page = PAGE_TITLE[usePathname()];
   return (
     <Head>
-      <title>{page ? `${page} · Care App` : 'Care App'}</title>
+      <title>{page ? `${page} · MaddieLog` : 'MaddieLog'}</title>
     </Head>
   );
 }
