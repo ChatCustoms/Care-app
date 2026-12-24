@@ -18,7 +18,7 @@ import { PrimaryButton } from '@/components/primary-button';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Spacing } from '@/constants/theme';
+import { Spacing, WebContentColumn } from '@/constants/theme';
 import { useSession } from '@/features/auth/session-provider';
 import {
   CareNote,
@@ -377,7 +377,7 @@ export default function TodayScreen() {
               <ThemedText type="small" themeColor="textSecondary">
                 Today
               </ThemedText>
-              <ThemedText type="subtitle">
+              <ThemedText type="subtitle" accessibilityRole="header">
                 {getGreeting(now)}, {careRecipient.name}
               </ThemedText>
             </View>
@@ -685,7 +685,11 @@ export default function TodayScreen() {
               />
               <View style={styles.prnRow}>
                 <ThemedText type="default">Notable</ThemedText>
-                <Switch value={noteIsNotable} onValueChange={setNoteIsNotable} />
+                <Switch
+                  value={noteIsNotable}
+                  onValueChange={setNoteIsNotable}
+                  accessibilityLabel="Notable"
+                />
               </View>
               <View style={styles.presetRow}>
                 <PrimaryButton
@@ -720,6 +724,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
+    ...WebContentColumn,
     padding: Spacing.four,
     gap: Spacing.four,
   },
@@ -727,8 +732,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: Spacing.three,
   },
   headerText: {
+    // Lets a long greeting wrap instead of pushing the avatar off-screen.
+    flex: 1,
     gap: Spacing.half,
   },
   heroCard: {

@@ -7,7 +7,7 @@ import { ChipRow } from '@/components/chip-row';
 import { PrimaryButton } from '@/components/primary-button';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Spacing } from '@/constants/theme';
+import { Spacing, WebContentColumn } from '@/constants/theme';
 import { fetchCareNotesSince } from '@/features/careNotes/api';
 import { fetchDiapersSince } from '@/features/diapers/api';
 import { DIAPER_TYPE_LABEL } from '@/features/diapers/logic';
@@ -165,7 +165,9 @@ export default function TimelineScreen() {
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
         <ScrollView contentContainerStyle={styles.content}>
-          <ThemedText type="title">Timeline</ThemedText>
+          <ThemedText type="title" accessibilityRole="header">
+            Timeline
+          </ThemedText>
 
           <ChipRow options={FILTERS} activeKey={activeFilter} onSelect={setActiveFilter} />
 
@@ -212,6 +214,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
+    ...WebContentColumn,
     padding: Spacing.four,
     gap: Spacing.three,
   },

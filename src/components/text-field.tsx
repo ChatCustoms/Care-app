@@ -26,6 +26,7 @@ export function TextField({ label, error, style, ...rest }: TextFieldProps) {
         ]}
         placeholderTextColor={theme.textSecondary}
         autoCorrect={false}
+        accessibilityLabel={label}
         {...rest}
       />
       {error ? (

@@ -7,7 +7,7 @@ import { PrimaryButton } from '@/components/primary-button';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Spacing } from '@/constants/theme';
+import { Spacing, WebContentColumn } from '@/constants/theme';
 import { toCalmAuthMessage } from '@/features/auth/auth-error-messages';
 import { useSession } from '@/features/auth/session-provider';
 
@@ -33,7 +33,9 @@ export default function SignInScreen() {
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
-        <ThemedText type="title">Sign In</ThemedText>
+        <ThemedText type="title" accessibilityRole="header">
+          Sign In
+        </ThemedText>
 
         <ThemedView style={styles.form}>
           <TextField
@@ -43,6 +45,7 @@ export default function SignInScreen() {
             autoCapitalize="none"
             keyboardType="email-address"
             textContentType="emailAddress"
+            autoComplete="email"
           />
           <TextField
             label="Password"
@@ -50,6 +53,10 @@ export default function SignInScreen() {
             onChangeText={setPassword}
             secureTextEntry
             textContentType="password"
+            autoComplete="current-password"
+            onSubmitEditing={() => {
+              if (canSubmit) handleSubmit();
+            }}
           />
           {errorMessage ? (
             <ThemedText type="small" themeColor="statusCritical">
@@ -64,6 +71,9 @@ export default function SignInScreen() {
           />
         </ThemedView>
 
+        <Link href="/forgot-password">
+          <ThemedText type="link">Forgot password?</ThemedText>
+        </Link>
         <Link href="/sign-up">
           <ThemedText type="link">Don&apos;t have an account? Sign up</ThemedText>
         </Link>
@@ -77,6 +87,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   safeArea: {
+    ...WebContentColumn,
     flex: 1,
     justifyContent: 'center',
     paddingHorizontal: Spacing.four,

@@ -10,8 +10,9 @@ import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { UnitSelector } from '@/components/unit-selector';
+import { WebAppNotice } from '@/components/web-app-notice';
 import { MAX_FEED_INTERVAL_MINUTES, MIN_FEED_INTERVAL_MINUTES } from '@/constants/feeding';
-import { PALETTE_LABEL, Palettes, PaletteId, Spacing } from '@/constants/theme';
+import { PALETTE_LABEL, Palettes, PaletteId, Spacing, WebContentColumn } from '@/constants/theme';
 import { useSession } from '@/features/auth/session-provider';
 import {
   createFeedPreset,
@@ -150,7 +151,9 @@ export default function SettingsScreen() {
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
         <ScrollView contentContainerStyle={styles.content}>
-          <ThemedText type="title">Settings</ThemedText>
+          <ThemedText type="title" accessibilityRole="header">
+            Settings
+          </ThemedText>
 
           <ThemedView style={styles.section}>
             <ThemedText type="smallBold" themeColor="textSecondary">
@@ -321,6 +324,8 @@ export default function SettingsScreen() {
             </ThemedView>
           ) : null}
 
+          <WebAppNotice />
+
           <PrimaryButton
             title="Sign Out"
             onPress={handleSignOut}
@@ -341,6 +346,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
+    ...WebContentColumn,
     padding: Spacing.four,
     gap: Spacing.five,
   },

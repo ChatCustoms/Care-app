@@ -9,7 +9,7 @@
  * actions — that's what gives each palette its distinct character.
  */
 
-import { Platform } from 'react-native';
+import { Platform, type ViewStyle } from 'react-native';
 
 export type ThemeTokens = {
   background: string;
@@ -229,6 +229,11 @@ export const Fonts = Platform.select({
     mono: 'var(--font-mono)',
   },
 });
+
+// Keeps content at a readable width in desktop browsers. Empty on native, so
+// phone layouts are untouched.
+export const WebContentColumn: ViewStyle =
+  Platform.OS === 'web' ? { width: '100%', maxWidth: 640, alignSelf: 'center' } : {};
 
 export const Spacing = {
   half: 2,

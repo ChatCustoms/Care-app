@@ -1,13 +1,13 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Share, ScrollView, StyleSheet } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ChipRow } from '@/components/chip-row';
 import { PrimaryButton } from '@/components/primary-button';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Spacing } from '@/constants/theme';
+import { Spacing, WebContentColumn } from '@/constants/theme';
 import { CareNote, fetchCareNotesSince } from '@/features/careNotes/api';
 import { fetchDiapersSince } from '@/features/diapers/api';
 import { DIAPER_TYPE_LABEL } from '@/features/diapers/logic';
@@ -24,6 +24,7 @@ import {
   MedicationAdherenceSummary,
 } from '@/features/summary/logic';
 import { formatDuration } from '@/lib/dates/format';
+import { shareText } from '@/services/share/share-text';
 import { DiaperType } from '@/types';
 
 const RANGE_OPTIONS: { key: number; label: string }[] = [
@@ -47,6 +48,7 @@ export default function SummaryScreen() {
   const [medicationAdherence, setMedicationAdherence] = useState<MedicationAdherenceSummary[]>([]);
   const [notableNotes, setNotableNotes] = useState<CareNote[]>([]);
   const [totalNoteCount, setTotalNoteCount] = useState(0);
+  const [shareMessage, setShareMessage] = useState<string | null>(null);
 
   const refetch = useCallback(
     async (days: number) => {
@@ -87,9 +89,10 @@ export default function SummaryScreen() {
 
   const handleShare = async () => {
     if (!feedSummary || !diaperSummary) return;
+    setShareMessage(null);
     try {
-      await Share.share({
-        message: buildSummaryShareText(
+      const result = await shareText(
+        buildSummaryShareText(
           careRecipient.name,
           rangeLabel,
           feedSummary,
@@ -97,10 +100,12 @@ export default function SummaryScreen() {
           medicationAdherence,
           notableNotes,
           totalNoteCount
-        ),
-      });
+        )
+      );
+      if (result === 'copied') setShareMessage('Summary copied. You can paste it anywhere.');
     } catch (error) {
       console.warn('Share failed:', error);
+      setShareMessage('Something went wrong sharing that summary. Please try again.');
     }
   };
 
@@ -108,7 +113,9 @@ export default function SummaryScreen() {
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
         <ScrollView contentContainerStyle={styles.content}>
-          <ThemedText type="title">Summary</ThemedText>
+          <ThemedText type="title" accessibilityRole="header">
+            Summary
+          </ThemedText>
 
           <ChipRow options={RANGE_OPTIONS} activeKey={rangeDays} onSelect={setRangeDays} />
 
@@ -215,6 +222,15 @@ export default function SummaryScreen() {
                 onPress={handleShare}
                 style={styles.shareButton}
               />
+              {shareMessage ? (
+                <ThemedText
+                  type="small"
+                  themeColor="textSecondary"
+                  accessibilityLiveRegion="polite"
+                >
+                  {shareMessage}
+                </ThemedText>
+              ) : null}
             </>
           )}
         </ScrollView>
@@ -231,6 +247,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
+    ...WebContentColumn,
     padding: Spacing.four,
     gap: Spacing.three,
   },

@@ -6,7 +6,7 @@ import { PrimaryButton } from '@/components/primary-button';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Spacing } from '@/constants/theme';
+import { Spacing, WebContentColumn } from '@/constants/theme';
 import { useHousehold } from '@/features/households/household-provider';
 
 const DATE_OF_BIRTH_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -57,7 +57,9 @@ export default function OnboardingScreen() {
     return (
       <ThemedView style={styles.container}>
         <SafeAreaView style={styles.safeArea}>
-          <ThemedText type="title">Create Your Household</ThemedText>
+          <ThemedText type="title" accessibilityRole="header">
+            Create Your Household
+          </ThemedText>
           <ThemedText type="default" themeColor="textSecondary">
             Give your household a name. You can add other caregivers later.
           </ThemedText>
@@ -88,7 +90,9 @@ export default function OnboardingScreen() {
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
-        <ThemedText type="title">Add a Care Recipient</ThemedText>
+        <ThemedText type="title" accessibilityRole="header">
+          Add a Care Recipient
+        </ThemedText>
         <ThemedText type="default" themeColor="textSecondary">
           Who will you be caring for?
         </ThemedText>
@@ -123,6 +127,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   safeArea: {
+    ...WebContentColumn,
     flex: 1,
     justifyContent: 'center',
     paddingHorizontal: Spacing.four,

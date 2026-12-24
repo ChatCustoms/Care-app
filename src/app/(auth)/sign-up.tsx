@@ -7,7 +7,7 @@ import { PrimaryButton } from '@/components/primary-button';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Spacing } from '@/constants/theme';
+import { Spacing, WebContentColumn } from '@/constants/theme';
 import { toCalmAuthMessage } from '@/features/auth/auth-error-messages';
 import { useSession } from '@/features/auth/session-provider';
 
@@ -42,7 +42,9 @@ export default function SignUpScreen() {
     return (
       <ThemedView style={styles.container}>
         <SafeAreaView style={styles.safeArea}>
-          <ThemedText type="title">Check your email</ThemedText>
+          <ThemedText type="title" accessibilityRole="header">
+            Check your email
+          </ThemedText>
           <ThemedText type="default">
             We sent a confirmation link to {email.trim()}. Confirm your email, then sign in.
           </ThemedText>
@@ -57,7 +59,9 @@ export default function SignUpScreen() {
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
-        <ThemedText type="title">Create Account</ThemedText>
+        <ThemedText type="title" accessibilityRole="header">
+          Create Account
+        </ThemedText>
 
         <ThemedView style={styles.form}>
           <TextField
@@ -67,6 +71,7 @@ export default function SignUpScreen() {
             autoCapitalize="none"
             keyboardType="email-address"
             textContentType="emailAddress"
+            autoComplete="email"
           />
           <TextField
             label="Password"
@@ -74,6 +79,10 @@ export default function SignUpScreen() {
             onChangeText={setPassword}
             secureTextEntry
             textContentType="newPassword"
+            autoComplete="new-password"
+            onSubmitEditing={() => {
+              if (canSubmit) handleSubmit();
+            }}
           />
           {errorMessage ? (
             <ThemedText type="small" themeColor="statusCritical">
@@ -101,6 +110,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   safeArea: {
+    ...WebContentColumn,
     flex: 1,
     justifyContent: 'center',
     paddingHorizontal: Spacing.four,

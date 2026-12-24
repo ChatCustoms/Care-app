@@ -4,6 +4,7 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { FeedUnit } from '@/types';
 
+import { selectedStateProps } from './selected-state-props';
 import { ThemedText } from './themed-text';
 
 const UNITS: FeedUnit[] = ['mL', 'oz', 'g'];
@@ -26,7 +27,7 @@ export function UnitSelector({ value, onChange }: UnitSelectorProps) {
             onPress={() => onChange(unit)}
             accessibilityRole="button"
             accessibilityLabel={unit}
-            accessibilityState={{ selected: isSelected }}
+            {...selectedStateProps(isSelected)}
             style={[
               styles.chip,
               { backgroundColor: isSelected ? theme.backgroundSelected : theme.backgroundElement },

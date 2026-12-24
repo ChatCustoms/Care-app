@@ -141,6 +141,38 @@ permission prompt) for tighter precision — deferred for now since the
 
 ---
 
+## Web App (PWA)
+
+**What the limitation is:**
+- **No reminders.** `expo-notifications` supports Android and iOS only, so the
+  web app never schedules feed, medication, or appointment reminders, even when
+  installed. Settings says so in the web app. Someone who needs reminders needs
+  the iPhone or Android app.
+- **No widgets.** Browsers have no equivalent.
+- **No offline use.** The service worker (`public/sw.js`) only shows a "You're
+  offline" page. It stores no app code or care data, so nothing private is left
+  in a cache and new deploys show up on the next load.
+- **Weaker session storage.** Browsers have no Keychain/Keystore, so the session
+  is kept in `localStorage`, where any script running on the site could read it.
+  Avoid adding third-party scripts, and sign out on shared computers. If the
+  browser blocks storage, sign-in lasts only until the page is closed.
+- **Installing varies by browser.** iPhone has no install prompt (Share → Add to
+  Home Screen), and some desktop browsers, such as Firefox, may not offer
+  installation. The app still works there in a normal tab.
+- **Sharing a summary** uses the browser's share sheet, or copies the text to the
+  clipboard where there isn't one.
+
+**Why it is acceptable for MVP:**
+The web app is for viewing and logging care from a link without installing a
+native build. The reminder gap is stated in the app rather than hidden.
+
+**Future path:**
+Web reminders would need Web Push: a push subscription per browser and a server
+job to send them. That is the same server-side step described under
+"Notification Synchronization".
+
+---
+
 ## Offline Support
 
 **What the limitation is:**

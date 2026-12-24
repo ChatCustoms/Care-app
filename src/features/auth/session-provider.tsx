@@ -3,6 +3,8 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 
 import { supabase } from '@/lib/supabase/client';
 
+import { getPasswordResetRedirectUrl, openedFromRecoveryLink } from './recovery-link';
+
 // This file is the deliberate exception to features/'s "no JSX" convention:
 // SessionProvider is almost entirely auth state management, with a single
 // Context.Provider wrapper as its only JSX.
@@ -18,6 +20,10 @@ type SessionContextValue = {
   signIn: (email: string, password: string) => Promise<{ error: AuthError | null }>;
   signUp: (email: string, password: string) => Promise<SignUpResult>;
   signOut: () => Promise<void>;
+  /** True after opening a password-reset email, until a new password is saved. */
+  isPasswordRecovery: boolean;
+  requestPasswordReset: (email: string) => Promise<{ error: AuthError | null }>;
+  updatePassword: (password: string) => Promise<{ error: AuthError | null }>;
 };
 
 const SessionContext = createContext<SessionContextValue | undefined>(undefined);
@@ -25,6 +31,7 @@ const SessionContext = createContext<SessionContextValue | undefined>(undefined)
 export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState(openedFromRecoveryLink);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -57,8 +64,20 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       signOut: async () => {
         await supabase.auth.signOut();
       },
+      isPasswordRecovery,
+      requestPasswordReset: async (email) => {
+        const { error } = await supabase.auth.resetPasswordForEmail(email, {
+          redirectTo: getPasswordResetRedirectUrl(),
+        });
+        return { error };
+      },
+      updatePassword: async (password) => {
+        const { error } = await supabase.auth.updateUser({ password });
+        if (!error) setIsPasswordRecovery(false);
+        return { error };
+      },
     }),
-    [session, isLoading]
+    [session, isLoading, isPasswordRecovery]
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

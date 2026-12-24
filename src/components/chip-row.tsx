@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
+import { selectedStateProps } from './selected-state-props';
 import { ThemedText } from './themed-text';
 
 export type ChipRowOption<T extends string | number> = { key: T; label: string };
@@ -30,7 +31,7 @@ export function ChipRow<T extends string | number>({
             onPress={() => onSelect(option.key)}
             accessibilityRole="button"
             accessibilityLabel={option.label}
-            accessibilityState={{ selected: isActive }}
+            {...selectedStateProps(isActive)}
             style={[
               styles.chip,
               { backgroundColor: isActive ? theme.backgroundSelected : theme.backgroundElement },

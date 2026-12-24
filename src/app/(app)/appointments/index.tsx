@@ -20,7 +20,7 @@ import { PrimaryButton } from '@/components/primary-button';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Spacing } from '@/constants/theme';
+import { Spacing, WebContentColumn } from '@/constants/theme';
 import { useHousehold } from '@/features/households/household-provider';
 import { AppointmentStatus } from '@/types';
 
@@ -166,7 +166,9 @@ export default function AppointmentsScreen() {
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
         <ScrollView contentContainerStyle={styles.content}>
-          <ThemedText type="title">Appointments</ThemedText>
+          <ThemedText type="title" accessibilityRole="header">
+            Appointments
+          </ThemedText>
 
           <ThemedView style={styles.section}>
             <ThemedText type="smallBold" themeColor="textSecondary">
@@ -325,6 +327,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
+    ...WebContentColumn,
     padding: Spacing.four,
     gap: Spacing.three,
   },

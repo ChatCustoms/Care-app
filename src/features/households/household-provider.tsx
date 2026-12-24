@@ -29,6 +29,9 @@ type HouseholdContextValue = {
   household: Household | null;
   careRecipient: CareRecipient | null;
   isLoading: boolean;
+  /** True when the household couldn't be fetched (offline, server unreachable). */
+  loadFailed: boolean;
+  retryLoad: () => void;
   createHousehold: (name: string) => Promise<MutationResult>;
   createCareRecipient: (name: string, dateOfBirth: string | null) => Promise<MutationResult>;
   updateFeedInterval: (minutes: number) => Promise<MutationResult>;
@@ -62,7 +65,15 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
 
   const [household, setHousehold] = useState<Household | null>(null);
   const [careRecipient, setCareRecipient] = useState<CareRecipient | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  // Which user the state below was loaded for (undefined = nothing loaded yet).
+  // isLoading is derived from it rather than stored, so there is no render
+  // between "session arrived" and "household fetch started" that looks like a
+  // signed-in user without a household. That gap briefly mounted onboarding,
+  // which on web also replaced the URL and broke reloading a deep link.
+  const [loadedUserId, setLoadedUserId] = useState<string | null | undefined>(undefined);
+  const isLoading = loadedUserId !== userId;
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [caregivers, setCaregivers] = useState<HouseholdCaregiver[]>([]);
   const [isLoadingCaregivers, setIsLoadingCaregivers] = useState(false);
 
@@ -74,12 +85,14 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
         if (!cancelled) {
           setHousehold(null);
           setCareRecipient(null);
-          setIsLoading(false);
+          setLoadFailed(false);
+          setLoadedUserId(null);
         }
         return;
       }
 
-      setIsLoading(true);
+      setLoadedUserId(undefined);
+      setLoadFailed(false);
 
       let fetchedHousehold = await fetchHouseholdForUser(userId);
       if (cancelled) return;
@@ -115,19 +128,28 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
         setCareRecipient(null);
       }
 
-      setIsLoading(false);
-    })();
+      setLoadedUserId(userId);
+    })().catch((error) => {
+      // Must not fall through to onboarding: "couldn't load" is not "has no
+      // household", and offering to create a second one would be wrong.
+      console.warn('Failed to load household', error);
+      if (cancelled) return;
+      setLoadFailed(true);
+      setLoadedUserId(userId);
+    });
 
     return () => {
       cancelled = true;
     };
-  }, [userId, userEmail]);
+  }, [userId, userEmail, loadAttempt]);
 
   const value = useMemo<HouseholdContextValue>(
     () => ({
       household,
       careRecipient,
       isLoading,
+      loadFailed,
+      retryLoad: () => setLoadAttempt((attempt) => attempt + 1),
       createHousehold: async (name) => {
         const { data, error } = await createHouseholdRpc(name);
         if (data) setHousehold(data);
@@ -161,7 +183,7 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
         return { error: null };
       },
     }),
-    [household, careRecipient, isLoading, caregivers, isLoadingCaregivers]
+    [household, careRecipient, isLoading, loadFailed, caregivers, isLoadingCaregivers]
   );
 
   return <HouseholdContext.Provider value={value}>{children}</HouseholdContext.Provider>;

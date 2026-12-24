@@ -7,7 +7,7 @@ import { PrimaryButton } from '@/components/primary-button';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Spacing } from '@/constants/theme';
+import { Spacing, WebContentColumn } from '@/constants/theme';
 import {
   createMedication,
   deactivateMedication,
@@ -147,7 +147,9 @@ export default function MedicationsScreen() {
             <ThemedText type="link">← Back to Settings</ThemedText>
           </Link>
 
-          <ThemedText type="title">Medications</ThemedText>
+          <ThemedText type="title" accessibilityRole="header">
+            Medications
+          </ThemedText>
 
           {medications.map((medication) => (
             <ThemedView key={medication.id} style={styles.medicationRow}>
@@ -203,7 +205,11 @@ export default function MedicationsScreen() {
 
             <ThemedView style={styles.prnRow}>
               <ThemedText type="default">As needed (no schedule)</ThemedText>
-              <Switch value={isPrn} onValueChange={setIsPrn} />
+              <Switch
+                value={isPrn}
+                onValueChange={setIsPrn}
+                accessibilityLabel="As needed (no schedule)"
+              />
             </ThemedView>
 
             {!isPrn ? (
@@ -283,6 +289,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
+    ...WebContentColumn,
     padding: Spacing.four,
     gap: Spacing.three,
   },

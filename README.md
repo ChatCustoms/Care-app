@@ -1,6 +1,6 @@
 # Care App
 
-A shared mobile caregiving application for iPhone and Android.
+A shared caregiving application for iPhone, Android, and the web (installable as a PWA).
 
 Built with React Native, Expo SDK 57, TypeScript, Expo Router, and Supabase.
 
@@ -10,7 +10,7 @@ Built with React Native, Expo SDK 57, TypeScript, Expo Router, and Supabase.
 
 ### Prerequisites
 
-- Node.js 18+
+- Node.js 22.13+ (required by Expo SDK 57)
 - Xcode (for iOS Simulator and device builds)
 - Android Studio (for Android Emulator)
 - A free Supabase account at https://supabase.com
@@ -82,6 +82,80 @@ npm run format      # Prettier (writes in place)
 
 ---
 
+## Web App (PWA)
+
+The same codebase builds a website that people can open from a link and add to
+their home screen.
+
+### Develop
+
+```bash
+npm run web
+```
+
+Opens the app with live reload. The service worker is off in development.
+
+### Build and preview the real thing
+
+```bash
+npm run build:web      # static site in dist/ (gitignored)
+npm run preview:web    # serves dist/ at http://localhost:8081
+```
+
+To try it on a phone, deploy it to an HTTPS address. Service workers and the
+clipboard don't work over plain `http://` except on `localhost`.
+
+### Environment variables
+
+`EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` are read **when
+you build**, from `.env.local` or the build machine's environment, and end up in
+the public JavaScript. Changing one means rebuilding (`build:web` clears Metro's
+cache, which can otherwise keep the old values). The anon key is meant to
+be public, because row-level security is what protects the data. Never add a
+service-role key.
+
+### Deploy
+
+`dist/` is a plain static site, so any static host works. It needs:
+
+- **HTTPS**, and the site at the **root of a domain** (not `example.com/care/`).
+- **Extensionless URLs**: `/sign-in` must serve `sign-in.html`. Some hosts do
+  this automatically; on others it is a setting (Vercel: `"cleanUrls": true`).
+  Don't rewrite every URL to `index.html`; each page has its own file.
+- **No long-term caching of `sw.js`, `manifest.json`, or the HTML files.** Files
+  under `_expo/static/` have hashed names and can be cached indefinitely.
+
+If the host builds from Git, use `npm run build:web` as the build command,
+`dist` as the output folder, and add both environment variables there.
+
+Then, in the Supabase dashboard under **Authentication → URL Configuration**,
+set the **Site URL** to the deployed address. Sign-up confirmation emails link
+there, and the web app signs the person in when they arrive. Password-reset
+emails open the web app too, including those requested from the iPhone or Android
+app. Under **Redirect URLs**, add `https://<your-address>/reset-password`, plus
+`http://localhost:8081/reset-password` for local testing.
+
+Supabase's built-in email service is for testing: it sends only a few messages an
+hour, and only to members of your Supabase organization. Set up custom SMTP
+(**Authentication → Emails**) before inviting anyone else.
+
+### Install
+
+- **iPhone/iPad (Safari):** Share → Add to Home Screen
+- **Android (Chrome):** menu → Install app / Add to Home screen
+- **Desktop (Chrome, Edge):** install icon in the address bar
+
+The web app has no reminders, no widgets, and no offline logging. See
+"Web App (PWA)" in `KNOWN_LIMITATIONS.md`.
+
+### Where the web-specific code lives
+
+- `public/`: manifest, icons, and service worker, copied into `dist/` as is
+- `src/app/+html.tsx`: the HTML shell around every page
+- `*.web.ts(x)`: replaces the file of the same name on web only
+
+---
+
 ## Project Structure
 
 ```
@@ -112,19 +186,20 @@ supabase/
 | # | Milestone | Status |
 |---|---|---|
 | 0 | Project foundation | Done |
-| 1 | Authentication | Next |
-| 2 | Household and care recipient | |
-| 3 | Feeding MVP | |
-| 4 | Notifications | |
-| 5 | Multi-caregiver realtime | |
-| 6 | Diapers | |
-| 7 | Medications | |
-| 8 | Care notes / notable events | |
-| 9 | Timeline | |
-| 10 | Summary | |
-| 11 | Appointments | |
-| 12 | iOS Widget / Live Activity | |
-| 13 | Android Widget | |
+| 1 | Authentication | Done |
+| 2 | Household and care recipient | Done |
+| 3 | Feeding MVP | Done |
+| 4 | Notifications | Done |
+| 5 | Multi-caregiver realtime | Done |
+| 6 | Diapers | Done |
+| 7 | Medications | Done |
+| 8 | Care notes / notable events | Done |
+| 9 | Timeline | Done |
+| 10 | Summary | Done |
+| 11 | Appointments | Done |
+| 12 | iOS Widget | Done (Live Activity deferred) |
+| 13 | Android Widget | Done |
+| – | Web app (PWA) | Done |
 
 ---
 
