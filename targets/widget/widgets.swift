@@ -221,7 +221,7 @@ struct WidgetEntryView: View {
       .containerBackground(.background, for: .widget)
     } else {
       VStack(alignment: .leading, spacing: 12) {
-        Text(entry.careRecipientName ?? "Care App")
+        Text(entry.careRecipientName ?? "MaddieLog")
           .font(.headline)
 
         VStack(alignment: .leading, spacing: 4) {
@@ -270,7 +270,7 @@ struct widget: Widget {
     StaticConfiguration(kind: kind, provider: Provider()) { entry in
       WidgetEntryView(entry: entry)
     }
-    .configurationDisplayName("Care App")
+    .configurationDisplayName("MaddieLog")
     .description("Feed and medication status at a glance.")
     .supportedFamilies([.systemLarge])
   }

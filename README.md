@@ -1,4 +1,4 @@
-# Care App
+# MaddieLog
 
 A shared caregiving application for iPhone, Android, and the web (installable as a PWA).
 
@@ -187,6 +187,9 @@ supabase/
 
 ## Look and Feel
 
+- The app is called **MaddieLog**. Internal IDs still say `careapp` (bundle ID,
+  `careapp://` links, App Group, Render service). Keep them: changing them would
+  make phones treat it as a different app and break the widgets.
 - `src/constants/theme.ts`: color palettes, category colors and status colors.
 - `src/constants/appearance-style.ts`: the Neutral, Masculine and Feminine styles
   (corner shape, heading typeface, card edge, title mark). A style may change how

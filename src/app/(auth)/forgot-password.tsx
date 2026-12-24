@@ -39,7 +39,7 @@ export default function ForgotPasswordScreen() {
       <SafeAreaView style={styles.safeArea}>
         {isSent ? (
           <>
-            <ScreenHeader eyebrow="Care App" title="Check your email" />
+            <ScreenHeader eyebrow="MaddieLog" title="Check your email" />
             {/* Worded the same whether or not the account exists, so this page
                 can't be used to find out who has one. */}
             <ThemedText type="default">
@@ -50,7 +50,7 @@ export default function ForgotPasswordScreen() {
         ) : (
           <>
             <ScreenHeader
-              eyebrow="Care App"
+              eyebrow="MaddieLog"
               title="Forgot Password"
               subtitle="Enter your email and we'll send you a link to choose a new password."
             />

@@ -7,7 +7,7 @@ const OFFLINE_HTML = `<!DOCTYPE html>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>You're offline · Care App</title>
+    <title>You're offline · MaddieLog</title>
     <style>
       :root { color-scheme: light dark; }
       body {
@@ -30,7 +30,7 @@ const OFFLINE_HTML = `<!DOCTYPE html>
   <body>
     <main>
       <h1>You're offline</h1>
-      <p>Care App needs a connection to show and save care records. Please check your connection and try again.</p>
+      <p>MaddieLog needs a connection to show and save care records. Please check your connection and try again.</p>
       <button type="button" onclick="location.reload()">Try again</button>
     </main>
   </body>

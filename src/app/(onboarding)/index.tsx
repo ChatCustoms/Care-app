@@ -61,7 +61,7 @@ export default function OnboardingScreen() {
       <ThemedView style={styles.container}>
         <SafeAreaView style={styles.safeArea}>
           <ScreenHeader
-            eyebrow="Care App"
+            eyebrow="MaddieLog"
             title="Create Your Household"
             subtitle="Give your household a name. You can add other caregivers later."
           />
@@ -100,7 +100,7 @@ export default function OnboardingScreen() {
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
         <ScreenHeader
-          eyebrow="Care App"
+          eyebrow="MaddieLog"
           title="Add a Care Recipient"
           subtitle="Who will you be caring for?"
         />

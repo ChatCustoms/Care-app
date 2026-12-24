@@ -44,7 +44,7 @@ export default function SignUpScreen() {
     return (
       <ThemedView style={styles.container}>
         <SafeAreaView style={styles.safeArea}>
-          <ScreenHeader eyebrow="Care App" title="Check your email" />
+          <ScreenHeader eyebrow="MaddieLog" title="Check your email" />
           <ThemedText type="default">
             We sent a confirmation link to {email.trim()}. Confirm your email, then sign in.
           </ThemedText>
@@ -57,7 +57,7 @@ export default function SignUpScreen() {
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
-        <ScreenHeader eyebrow="Care App" title="Create Account" />
+        <ScreenHeader eyebrow="MaddieLog" title="Create Account" />
 
         <CareCard>
           <TextField

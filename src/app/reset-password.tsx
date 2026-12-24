@@ -47,7 +47,7 @@ export default function ResetPasswordScreen() {
     if (isDone) {
       return (
         <>
-          <ScreenHeader eyebrow="Care App" title="Password updated" />
+          <ScreenHeader eyebrow="MaddieLog" title="Password updated" />
           <ThemedText type="default">Use your new password the next time you sign in.</ThemedText>
           <PrimaryButton title="Continue" onPress={() => router.replace('/')} />
         </>
@@ -57,7 +57,7 @@ export default function ResetPasswordScreen() {
     if (!session) {
       return (
         <>
-          <ScreenHeader eyebrow="Care App" title="Link expired" />
+          <ScreenHeader eyebrow="MaddieLog" title="Link expired" />
           <ThemedText type="default">
             This password link has expired or was already used. You can ask for a new one.
           </ThemedText>
@@ -70,7 +70,7 @@ export default function ResetPasswordScreen() {
     return (
       <>
         <ScreenHeader
-          eyebrow="Care App"
+          eyebrow="MaddieLog"
           title="New Password"
           subtitle={`Choose a new password for ${session.user.email}.`}
         />

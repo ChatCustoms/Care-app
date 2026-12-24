@@ -1,7 +1,7 @@
 {
   "name": "expo-widget-module",
   "version": "0.1.0",
-  "description": "Local Expo Module for the Android Home Screen widget (Care App).",
+  "description": "Local Expo Module for the Android Home Screen widget (MaddieLog).",
   "main": "src/ExpoWidgetModule.ts",
   "private": true
 }
