@@ -4,6 +4,7 @@ import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, View } 
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
+import { CardColumns } from '@/components/card-columns';
 import { CareCard } from '@/components/care-card';
 import { EmptyState } from '@/components/empty-state';
 import { LoadError } from '@/components/load-error';
@@ -15,7 +16,7 @@ import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { ToggleRow } from '@/components/toggle-row';
-import { Spacing, WebContentColumn } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import { Appointment, fetchUpcomingAppointmentsForReminders } from '@/features/appointments/api';
 import { useSession } from '@/features/auth/session-provider';
 import {
@@ -47,6 +48,7 @@ import {
 } from '@/features/medications/api';
 import { computeTodaysDoseSlots, DoseSlot, DoseSlotStatus } from '@/features/medications/logic';
 import { EditableRecord, RecordEditor } from '@/features/records/record-editor';
+import { useLayout } from '@/hooks/use-layout';
 import { useAppearanceStyle, useTheme } from '@/hooks/use-theme';
 import { formatDayAndTime, formatDuration, formatTime, formatTimeAgo } from '@/lib/dates/format';
 import { supabase } from '@/lib/supabase/client';
@@ -109,6 +111,7 @@ function getGreeting(now: Date): string {
 }
 
 export default function TodayScreen() {
+  const { columns, page } = useLayout();
   const theme = useTheme();
   const { controlRadius } = useAppearanceStyle();
   const { session } = useSession();
@@ -459,7 +462,7 @@ export default function TodayScreen() {
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
-        <ScrollView contentContainerStyle={styles.content}>
+        <ScrollView contentContainerStyle={page}>
           <ScreenHeader
             eyebrow={getGreeting(now)}
             title={`Caring for ${careRecipient.name}`}
@@ -468,391 +471,418 @@ export default function TodayScreen() {
 
           {loadFailed ? <LoadError hasOlderData={!isLoading} onRetry={refetch} /> : null}
 
-          {/* Feeding is the hero card — the next-feed countdown is the
+          <CardColumns
+            columns={columns}
+            first={
+              <>
+                {/* Feeding is the hero card — the next-feed countdown is the
               highest-priority information on this screen. */}
-          <CareCard category="feed" title="Feeding" emphasis>
-            {isLoading ? null : isFeedStale ? (
-              // Weeks of "overdue" would bury anything that is truly urgent,
-              // and most likely means feeds just weren't being logged.
-              <EmptyState
-                title="No recent feeds recorded"
-                description="Log a feed to restart the next-feed countdown."
-              />
-            ) : nextFeedAt && status ? (
-              <View style={styles.heroStatusBlock}>
-                {status === 'upcoming' ? (
-                  <ThemedText type="default" themeColor="textSecondary">
-                    {STATUS_LABEL[status]}
-                  </ThemedText>
-                ) : (
-                  <StatusPill kind={FEED_STATUS_KIND[status]} label={STATUS_LABEL[status]} />
-                )}
-                {status !== 'due' ? (
-                  <ThemedText
-                    type="display"
-                    themeColor={status === 'overdue' ? 'statusCritical' : 'text'}
-                  >
-                    {formatDuration(Math.abs(nextFeedAt.getTime() - now.getTime()) / 60_000)}
-                  </ThemedText>
-                ) : null}
-              </View>
-            ) : (
-              <EmptyState title="Log your first feed to start tracking." />
-            )}
-
-            {editingRecord?.type === 'feed' ? (
-              recordEditor
-            ) : latestFeed ? (
-              <View style={styles.recordRow}>
-                <ThemedText type="small" themeColor="textSecondary" style={styles.recordText}>
-                  Last recorded feed: {latestFeed.amount} {latestFeed.unit} ·{' '}
-                  {formatTimeAgo(new Date(latestFeed.fed_at), now)}
-                  {recordedBy(latestFeed.created_by)}
-                  {latestFeed.edited_at ? ' · Edited' : ''}
-                </ThemedText>
-                {isMine(latestFeed) ? (
-                  <TextButton
-                    title="Edit"
-                    accessibilityLabel="Edit last recorded feed"
-                    onPress={() => setEditingRecord({ type: 'feed', record: latestFeed })}
-                  />
-                ) : null}
-              </View>
-            ) : null}
-
-            {errorMessage ? (
-              <ThemedText type="small" themeColor="statusCritical">
-                {errorMessage}
-              </ThemedText>
-            ) : null}
-
-            {presets.length > 0 ? (
-              <View style={styles.presetRow}>
-                {presets.map((preset) => (
-                  <PrimaryButton
-                    key={preset.id}
-                    title={`${preset.amount} ${preset.unit}`}
-                    onPress={() => handleLogPreset(preset)}
-                    isLoading={loggingPresetId === preset.id}
-                    disabled={loggingPresetId !== null}
-                    style={styles.presetButton}
-                  />
-                ))}
-              </View>
-            ) : !isLoading ? (
-              <ThemedText type="small" themeColor="textSecondary">
-                Add quick-log presets in Settings to log feeds with one tap.
-              </ThemedText>
-            ) : null}
-          </CareCard>
-
-          <CareCard category="diaper" title="Diapers">
-            {isLoading ? null : editingRecord?.type === 'diaper' ? (
-              recordEditor
-            ) : latestDiaper ? (
-              <View style={styles.recordRow}>
-                <ThemedText type="small" themeColor="textSecondary" style={styles.recordText}>
-                  Last recorded change: {DIAPER_TYPE_LABEL[latestDiaper.type as DiaperType]} ·{' '}
-                  {formatTimeAgo(new Date(latestDiaper.changed_at), now)}
-                  {recordedBy(latestDiaper.created_by)}
-                  {latestDiaper.edited_at ? ' · Edited' : ''}
-                </ThemedText>
-                {isMine(latestDiaper) ? (
-                  <TextButton
-                    title="Edit"
-                    accessibilityLabel="Edit last recorded diaper change"
-                    onPress={() => setEditingRecord({ type: 'diaper', record: latestDiaper })}
-                  />
-                ) : null}
-              </View>
-            ) : (
-              <EmptyState title="No diaper changes recorded yet." />
-            )}
-
-            {diaperErrorMessage ? (
-              <ThemedText type="small" themeColor="statusCritical">
-                {diaperErrorMessage}
-              </ThemedText>
-            ) : null}
-
-            <View style={styles.diaperActionsRow}>
-              {DIAPER_TYPES.map((type) => (
-                <Pressable
-                  key={type}
-                  onPress={() => handleLogDiaper(type)}
-                  disabled={loggingDiaperType !== null}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Log ${DIAPER_TYPE_LABEL[type]} diaper change`}
-                  style={[
-                    styles.diaperActionButton,
-                    { borderColor: theme.borderStrong, borderRadius: controlRadius },
-                  ]}
-                >
-                  {loggingDiaperType === type ? (
-                    <ActivityIndicator color={theme.diaperAccent} />
+                <CareCard category="feed" title="Feeding" emphasis>
+                  {isLoading ? null : isFeedStale ? (
+                    // Weeks of "overdue" would bury anything that is truly urgent,
+                    // and most likely means feeds just weren't being logged.
+                    <EmptyState
+                      title="No recent feeds recorded"
+                      description="Log a feed to restart the next-feed countdown."
+                    />
+                  ) : nextFeedAt && status ? (
+                    <View style={styles.heroStatusBlock}>
+                      {status === 'upcoming' ? (
+                        <ThemedText type="default" themeColor="textSecondary">
+                          {STATUS_LABEL[status]}
+                        </ThemedText>
+                      ) : (
+                        <StatusPill kind={FEED_STATUS_KIND[status]} label={STATUS_LABEL[status]} />
+                      )}
+                      {status !== 'due' ? (
+                        <ThemedText
+                          type="display"
+                          themeColor={status === 'overdue' ? 'statusCritical' : 'text'}
+                        >
+                          {formatDuration(Math.abs(nextFeedAt.getTime() - now.getTime()) / 60_000)}
+                        </ThemedText>
+                      ) : null}
+                    </View>
                   ) : (
-                    <ThemedText type="smallBold">{DIAPER_TYPE_LABEL[type]}</ThemedText>
+                    <EmptyState title="Log your first feed to start tracking." />
                   )}
-                </Pressable>
-              ))}
-            </View>
-          </CareCard>
 
-          <CareCard category="medication" title="Medications">
-            {medicationErrorMessage ? (
-              <ThemedText type="small" themeColor="statusCritical">
-                {medicationErrorMessage}
-              </ThemedText>
-            ) : null}
-
-            {!isLoading && medications.length === 0 ? (
-              <EmptyState title="No medications tracked yet.">
-                <TextLink href="/settings/medications" title="Add medication" />
-              </EmptyState>
-            ) : null}
-
-            {medicationSlotsByMedication.map(({ medication, slots }) => (
-              <View key={medication.id} style={styles.medicationRow}>
-                <ThemedText type="default" style={styles.itemTitle}>
-                  {medication.name} · {medication.dosage}
-                </ThemedText>
-
-                {slots.length === 0 ? (
-                  <ThemedText type="small" themeColor="textSecondary">
-                    No more doses scheduled today.
-                  </ThemedText>
-                ) : null}
-
-                {slots.map(({ scheduledFor, status: slotStatus, event }) =>
-                  !event ? null : editingRecord?.record.id === event.id ? (
-                    <View key={scheduledFor.getTime()}>{recordEditor}</View>
-                  ) : (
-                    <View key={scheduledFor.getTime()} style={styles.recordRow}>
-                      <StatusPill
-                        kind={DOSE_STATUS_KIND[slotStatus]}
-                        label={DOSE_STATUS_LABEL[slotStatus]}
-                      />
+                  {editingRecord?.type === 'feed' ? (
+                    recordEditor
+                  ) : latestFeed ? (
+                    <View style={styles.recordRow}>
                       <ThemedText type="small" themeColor="textSecondary" style={styles.recordText}>
-                        {formatTime(scheduledFor)} dose, recorded{' '}
-                        {formatTime(new Date(event.given_at))}
-                        {recordedBy(event.created_by)}
-                        {event.edited_at ? ' · Edited' : ''}
+                        Last recorded feed: {latestFeed.amount} {latestFeed.unit} ·{' '}
+                        {formatTimeAgo(new Date(latestFeed.fed_at), now)}
+                        {recordedBy(latestFeed.created_by)}
+                        {latestFeed.edited_at ? ' · Edited' : ''}
                       </ThemedText>
-                      {isMine(event) ? (
+                      {isMine(latestFeed) ? (
                         <TextButton
                           title="Edit"
-                          accessibilityLabel={`Edit ${formatTime(scheduledFor)} ${medication.name} dose`}
-                          onPress={() => setEditingRecord({ type: 'medication', record: event })}
+                          accessibilityLabel="Edit last recorded feed"
+                          onPress={() => setEditingRecord({ type: 'feed', record: latestFeed })}
                         />
                       ) : null}
                     </View>
-                  )
-                )}
+                  ) : null}
 
-                {openDoseSlots(slots).map((slot) => {
-                  // A dose that isn't due yet shouldn't invite a quick tap.
-                  const isUpcoming = slot.status === 'upcoming';
-                  const doseKey = `${medication.id}:${slot.scheduledFor.getTime()}`;
-                  const doseTime = formatTime(slot.scheduledFor);
-                  return (
-                    <View key={doseKey} style={styles.doseRow}>
-                      <View style={styles.doseHeader}>
-                        <ThemedText type="smallBold">{doseTime} dose</ThemedText>
-                        <StatusPill
-                          kind={DOSE_STATUS_KIND[slot.status]}
-                          label={DOSE_STATUS_LABEL[slot.status]}
-                        />
-                      </View>
-                      <View style={styles.presetRow}>
-                        <PrimaryButton
-                          title="Given"
-                          variant={isUpcoming ? 'secondary' : 'primary'}
-                          accessibilityLabel={`Record ${doseTime} ${medication.name} as given`}
-                          onPress={() => handleLogDose(medication.id, slot.scheduledFor, 'given')}
-                          isLoading={loggingDoseKey === `${doseKey}:given`}
-                          disabled={loggingDoseKey !== null}
-                          style={styles.presetButton}
-                        />
-                        <PrimaryButton
-                          title="Skip"
-                          variant="secondary"
-                          accessibilityLabel={`Record ${doseTime} ${medication.name} as skipped`}
-                          onPress={() => handleLogDose(medication.id, slot.scheduledFor, 'skipped')}
-                          isLoading={loggingDoseKey === `${doseKey}:skipped`}
-                          disabled={loggingDoseKey !== null}
-                          style={styles.presetButton}
-                        />
-                      </View>
-                    </View>
-                  );
-                })}
-              </View>
-            ))}
-
-            {medications
-              .filter((medication) => medication.is_prn)
-              .map((medication) => {
-                const lastGiven = medicationEvents
-                  .filter((event) => event.medication_id === medication.id)
-                  .reduce<MedicationEvent | null>(
-                    (latest, event) =>
-                      !latest || new Date(event.given_at) > new Date(latest.given_at)
-                        ? event
-                        : latest,
-                    null
-                  );
-                return (
-                  <View key={medication.id} style={styles.medicationRow}>
-                    <ThemedText type="default" style={styles.itemTitle}>
-                      {medication.name} · {medication.dosage}
+                  {errorMessage ? (
+                    <ThemedText type="small" themeColor="statusCritical">
+                      {errorMessage}
                     </ThemedText>
-                    {lastGiven && editingRecord?.record.id === lastGiven.id ? (
-                      recordEditor
-                    ) : (
-                      <View style={styles.recordRow}>
-                        <ThemedText
-                          type="small"
-                          themeColor="textSecondary"
-                          style={styles.recordText}
-                        >
-                          As needed ·{' '}
-                          {lastGiven
-                            ? `last recorded ${formatTimeAgo(new Date(lastGiven.given_at), now)}${recordedBy(lastGiven.created_by)}${lastGiven.edited_at ? ' · Edited' : ''}`
-                            : 'none recorded in the last 24 hours'}
+                  ) : null}
+
+                  {presets.length > 0 ? (
+                    <View style={styles.presetRow}>
+                      {presets.map((preset) => (
+                        <PrimaryButton
+                          key={preset.id}
+                          title={`${preset.amount} ${preset.unit}`}
+                          onPress={() => handleLogPreset(preset)}
+                          isLoading={loggingPresetId === preset.id}
+                          disabled={loggingPresetId !== null}
+                          style={styles.presetButton}
+                        />
+                      ))}
+                    </View>
+                  ) : !isLoading ? (
+                    <ThemedText type="small" themeColor="textSecondary">
+                      Add quick-log presets in Settings to log feeds with one tap.
+                    </ThemedText>
+                  ) : null}
+                </CareCard>
+
+                <CareCard category="diaper" title="Diapers">
+                  {isLoading ? null : editingRecord?.type === 'diaper' ? (
+                    recordEditor
+                  ) : latestDiaper ? (
+                    <View style={styles.recordRow}>
+                      <ThemedText type="small" themeColor="textSecondary" style={styles.recordText}>
+                        Last recorded change: {DIAPER_TYPE_LABEL[latestDiaper.type as DiaperType]} ·{' '}
+                        {formatTimeAgo(new Date(latestDiaper.changed_at), now)}
+                        {recordedBy(latestDiaper.created_by)}
+                        {latestDiaper.edited_at ? ' · Edited' : ''}
+                      </ThemedText>
+                      {isMine(latestDiaper) ? (
+                        <TextButton
+                          title="Edit"
+                          accessibilityLabel="Edit last recorded diaper change"
+                          onPress={() => setEditingRecord({ type: 'diaper', record: latestDiaper })}
+                        />
+                      ) : null}
+                    </View>
+                  ) : (
+                    <EmptyState title="No diaper changes recorded yet." />
+                  )}
+
+                  {diaperErrorMessage ? (
+                    <ThemedText type="small" themeColor="statusCritical">
+                      {diaperErrorMessage}
+                    </ThemedText>
+                  ) : null}
+
+                  <View style={styles.diaperActionsRow}>
+                    {DIAPER_TYPES.map((type) => (
+                      <Pressable
+                        key={type}
+                        onPress={() => handleLogDiaper(type)}
+                        disabled={loggingDiaperType !== null}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Log ${DIAPER_TYPE_LABEL[type]} diaper change`}
+                        style={[
+                          styles.diaperActionButton,
+                          { borderColor: theme.borderStrong, borderRadius: controlRadius },
+                        ]}
+                      >
+                        {loggingDiaperType === type ? (
+                          <ActivityIndicator color={theme.diaperAccent} />
+                        ) : (
+                          <ThemedText type="smallBold">{DIAPER_TYPE_LABEL[type]}</ThemedText>
+                        )}
+                      </Pressable>
+                    ))}
+                  </View>
+                </CareCard>
+              </>
+            }
+            second={
+              <>
+                <CareCard category="medication" title="Medications">
+                  {medicationErrorMessage ? (
+                    <ThemedText type="small" themeColor="statusCritical">
+                      {medicationErrorMessage}
+                    </ThemedText>
+                  ) : null}
+
+                  {!isLoading && medications.length === 0 ? (
+                    <EmptyState title="No medications tracked yet.">
+                      <TextLink href="/settings/medications" title="Add medication" />
+                    </EmptyState>
+                  ) : null}
+
+                  {medicationSlotsByMedication.map(({ medication, slots }) => (
+                    <View key={medication.id} style={styles.medicationRow}>
+                      <ThemedText type="default" style={styles.itemTitle}>
+                        {medication.name} · {medication.dosage}
+                      </ThemedText>
+
+                      {slots.length === 0 ? (
+                        <ThemedText type="small" themeColor="textSecondary">
+                          No more doses scheduled today.
                         </ThemedText>
-                        {lastGiven && isMine(lastGiven) ? (
+                      ) : null}
+
+                      {slots.map(({ scheduledFor, status: slotStatus, event }) =>
+                        !event ? null : editingRecord?.record.id === event.id ? (
+                          <View key={scheduledFor.getTime()}>{recordEditor}</View>
+                        ) : (
+                          <View key={scheduledFor.getTime()} style={styles.recordRow}>
+                            <StatusPill
+                              kind={DOSE_STATUS_KIND[slotStatus]}
+                              label={DOSE_STATUS_LABEL[slotStatus]}
+                            />
+                            <ThemedText
+                              type="small"
+                              themeColor="textSecondary"
+                              style={styles.recordText}
+                            >
+                              {formatTime(scheduledFor)} dose, recorded{' '}
+                              {formatTime(new Date(event.given_at))}
+                              {recordedBy(event.created_by)}
+                              {event.edited_at ? ' · Edited' : ''}
+                            </ThemedText>
+                            {isMine(event) ? (
+                              <TextButton
+                                title="Edit"
+                                accessibilityLabel={`Edit ${formatTime(scheduledFor)} ${medication.name} dose`}
+                                onPress={() =>
+                                  setEditingRecord({ type: 'medication', record: event })
+                                }
+                              />
+                            ) : null}
+                          </View>
+                        )
+                      )}
+
+                      {openDoseSlots(slots).map((slot) => {
+                        // A dose that isn't due yet shouldn't invite a quick tap.
+                        const isUpcoming = slot.status === 'upcoming';
+                        const doseKey = `${medication.id}:${slot.scheduledFor.getTime()}`;
+                        const doseTime = formatTime(slot.scheduledFor);
+                        return (
+                          <View key={doseKey} style={styles.doseRow}>
+                            <View style={styles.doseHeader}>
+                              <ThemedText type="smallBold">{doseTime} dose</ThemedText>
+                              <StatusPill
+                                kind={DOSE_STATUS_KIND[slot.status]}
+                                label={DOSE_STATUS_LABEL[slot.status]}
+                              />
+                            </View>
+                            <View style={styles.presetRow}>
+                              <PrimaryButton
+                                title="Given"
+                                variant={isUpcoming ? 'secondary' : 'primary'}
+                                accessibilityLabel={`Record ${doseTime} ${medication.name} as given`}
+                                onPress={() =>
+                                  handleLogDose(medication.id, slot.scheduledFor, 'given')
+                                }
+                                isLoading={loggingDoseKey === `${doseKey}:given`}
+                                disabled={loggingDoseKey !== null}
+                                style={styles.presetButton}
+                              />
+                              <PrimaryButton
+                                title="Skip"
+                                variant="secondary"
+                                accessibilityLabel={`Record ${doseTime} ${medication.name} as skipped`}
+                                onPress={() =>
+                                  handleLogDose(medication.id, slot.scheduledFor, 'skipped')
+                                }
+                                isLoading={loggingDoseKey === `${doseKey}:skipped`}
+                                disabled={loggingDoseKey !== null}
+                                style={styles.presetButton}
+                              />
+                            </View>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  ))}
+
+                  {medications
+                    .filter((medication) => medication.is_prn)
+                    .map((medication) => {
+                      const lastGiven = medicationEvents
+                        .filter((event) => event.medication_id === medication.id)
+                        .reduce<MedicationEvent | null>(
+                          (latest, event) =>
+                            !latest || new Date(event.given_at) > new Date(latest.given_at)
+                              ? event
+                              : latest,
+                          null
+                        );
+                      return (
+                        <View key={medication.id} style={styles.medicationRow}>
+                          <ThemedText type="default" style={styles.itemTitle}>
+                            {medication.name} · {medication.dosage}
+                          </ThemedText>
+                          {lastGiven && editingRecord?.record.id === lastGiven.id ? (
+                            recordEditor
+                          ) : (
+                            <View style={styles.recordRow}>
+                              <ThemedText
+                                type="small"
+                                themeColor="textSecondary"
+                                style={styles.recordText}
+                              >
+                                As needed ·{' '}
+                                {lastGiven
+                                  ? `last recorded ${formatTimeAgo(new Date(lastGiven.given_at), now)}${recordedBy(lastGiven.created_by)}${lastGiven.edited_at ? ' · Edited' : ''}`
+                                  : 'none recorded in the last 24 hours'}
+                              </ThemedText>
+                              {lastGiven && isMine(lastGiven) ? (
+                                <TextButton
+                                  title="Edit"
+                                  accessibilityLabel={`Edit last ${medication.name} dose`}
+                                  onPress={() =>
+                                    setEditingRecord({ type: 'medication', record: lastGiven })
+                                  }
+                                />
+                              ) : null}
+                            </View>
+                          )}
+                          <PrimaryButton
+                            title="Log now"
+                            variant="secondary"
+                            accessibilityLabel={`Record ${medication.name} as given now`}
+                            onPress={() => handleLogPrn(medication.id)}
+                            isLoading={loggingDoseKey === `${medication.id}:prn`}
+                            disabled={loggingDoseKey !== null}
+                            style={styles.presetButton}
+                          />
+                        </View>
+                      );
+                    })}
+                </CareCard>
+
+                {showAppointment && nextAppointment && nextAppointmentAt ? (
+                  <CareCard category="appointment" title="Next appointment">
+                    <View style={styles.itemInfo}>
+                      <ThemedText type="default" style={styles.itemTitle}>
+                        {nextAppointment.title}
+                      </ThemedText>
+                      <ThemedText type="small" themeColor="textSecondary">
+                        {formatDayAndTime(nextAppointmentAt, now)}
+                        {nextAppointment.provider ? ` · ${nextAppointment.provider}` : ''}
+                        {nextAppointment.location ? ` · ${nextAppointment.location}` : ''}
+                      </ThemedText>
+                    </View>
+                  </CareCard>
+                ) : null}
+              </>
+            }
+            third={
+              <>
+                <CareCard category="note" title="Care Notes">
+                  {isLoading ? null : latestNote ? (
+                    <View style={styles.itemInfo}>
+                      <ThemedText type="default">
+                        {latestNote.is_notable ? '★ ' : ''}
+                        {latestNote.note}
+                      </ThemedText>
+                      <ThemedText type="small" themeColor="textSecondary">
+                        {latestNote.is_notable ? 'Notable · ' : ''}
+                        {formatTimeAgo(new Date(latestNote.created_at), now)}
+                        {recordedBy(latestNote.created_by)}
+                      </ThemedText>
+                      {session?.user?.id === latestNote.created_by ? (
+                        <View style={styles.rowActions}>
                           <TextButton
                             title="Edit"
-                            accessibilityLabel={`Edit last ${medication.name} dose`}
-                            onPress={() =>
-                              setEditingRecord({ type: 'medication', record: lastGiven })
-                            }
+                            onPress={() => startEditingNote(latestNote)}
+                            accessibilityLabel="Edit note"
                           />
-                        ) : null}
-                      </View>
-                    )}
-                    <PrimaryButton
-                      title="Log now"
-                      variant="secondary"
-                      accessibilityLabel={`Record ${medication.name} as given now`}
-                      onPress={() => handleLogPrn(medication.id)}
-                      isLoading={loggingDoseKey === `${medication.id}:prn`}
-                      disabled={loggingDoseKey !== null}
-                      style={styles.presetButton}
-                    />
-                  </View>
-                );
-              })}
-          </CareCard>
+                          <TextButton
+                            title="Delete"
+                            destructive
+                            onPress={() => handleDeleteNote(latestNote)}
+                            accessibilityLabel="Delete note"
+                          />
+                        </View>
+                      ) : null}
+                    </View>
+                  ) : (
+                    <EmptyState title="No notes yet." />
+                  )}
 
-          {showAppointment && nextAppointment && nextAppointmentAt ? (
-            <CareCard category="appointment" title="Next appointment">
-              <View style={styles.itemInfo}>
-                <ThemedText type="default" style={styles.itemTitle}>
-                  {nextAppointment.title}
-                </ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {formatDayAndTime(nextAppointmentAt, now)}
-                  {nextAppointment.provider ? ` · ${nextAppointment.provider}` : ''}
-                  {nextAppointment.location ? ` · ${nextAppointment.location}` : ''}
-                </ThemedText>
-              </View>
-            </CareCard>
-          ) : null}
+                  {otherImportantNotes.length > 0 ? (
+                    <View style={[styles.importantNotes, { borderTopColor: theme.border }]}>
+                      <ThemedText type="smallBold" themeColor="textSecondary" headingLevel={3}>
+                        Earlier notable notes
+                      </ThemedText>
+                      {otherImportantNotes.map((note) => (
+                        <View key={note.id} style={styles.importantNote}>
+                          <ThemedText type="default">★ {note.note}</ThemedText>
+                          <ThemedText type="small" themeColor="textSecondary">
+                            {formatTimeAgo(new Date(note.created_at), now)}
+                            {recordedBy(note.created_by)}
+                          </ThemedText>
+                        </View>
+                      ))}
+                    </View>
+                  ) : null}
 
-          <CareCard category="note" title="Care Notes">
-            {isLoading ? null : latestNote ? (
-              <View style={styles.itemInfo}>
-                <ThemedText type="default">
-                  {latestNote.is_notable ? '★ ' : ''}
-                  {latestNote.note}
-                </ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {latestNote.is_notable ? 'Notable · ' : ''}
-                  {formatTimeAgo(new Date(latestNote.created_at), now)}
-                  {recordedBy(latestNote.created_by)}
-                </ThemedText>
-                {session?.user?.id === latestNote.created_by ? (
-                  <View style={styles.rowActions}>
-                    <TextButton
-                      title="Edit"
-                      onPress={() => startEditingNote(latestNote)}
-                      accessibilityLabel="Edit note"
-                    />
-                    <TextButton
-                      title="Delete"
-                      destructive
-                      onPress={() => handleDeleteNote(latestNote)}
-                      accessibilityLabel="Delete note"
-                    />
-                  </View>
-                ) : null}
-              </View>
-            ) : (
-              <EmptyState title="No notes yet." />
-            )}
-
-            {otherImportantNotes.length > 0 ? (
-              <View style={[styles.importantNotes, { borderTopColor: theme.border }]}>
-                <ThemedText type="smallBold" themeColor="textSecondary" headingLevel={3}>
-                  Earlier notable notes
-                </ThemedText>
-                {otherImportantNotes.map((note) => (
-                  <View key={note.id} style={styles.importantNote}>
-                    <ThemedText type="default">★ {note.note}</ThemedText>
-                    <ThemedText type="small" themeColor="textSecondary">
-                      {formatTimeAgo(new Date(note.created_at), now)}
-                      {recordedBy(note.created_by)}
+                  {noteErrorMessage ? (
+                    <ThemedText type="small" themeColor="statusCritical">
+                      {noteErrorMessage}
                     </ThemedText>
+                  ) : null}
+
+                  <View style={styles.noteForm}>
+                    <TextField
+                      label={editingNoteId ? 'Edit note' : 'Add a note'}
+                      value={noteText}
+                      onChangeText={setNoteText}
+                      multiline
+                    />
+                    <ToggleRow
+                      label="Notable"
+                      value={noteIsNotable}
+                      onValueChange={setNoteIsNotable}
+                    />
+                    <View style={styles.presetRow}>
+                      <PrimaryButton
+                        title={editingNoteId ? 'Save Changes' : 'Add Note'}
+                        variant="secondary"
+                        onPress={handleSaveNote}
+                        isLoading={isSavingNote}
+                        style={styles.presetButton}
+                      />
+                      {editingNoteId ? (
+                        <TextButton
+                          title="Cancel"
+                          onPress={cancelEditingNote}
+                          accessibilityLabel="Cancel editing note"
+                        />
+                      ) : null}
+                    </View>
                   </View>
-                ))}
-              </View>
-            ) : null}
+                </CareCard>
 
-            {noteErrorMessage ? (
-              <ThemedText type="small" themeColor="statusCritical">
-                {noteErrorMessage}
-              </ThemedText>
-            ) : null}
-
-            <View style={styles.noteForm}>
-              <TextField
-                label={editingNoteId ? 'Edit note' : 'Add a note'}
-                value={noteText}
-                onChangeText={setNoteText}
-                multiline
-              />
-              <ToggleRow label="Notable" value={noteIsNotable} onValueChange={setNoteIsNotable} />
-              <View style={styles.presetRow}>
-                <PrimaryButton
-                  title={editingNoteId ? 'Save Changes' : 'Add Note'}
-                  variant="secondary"
-                  onPress={handleSaveNote}
-                  isLoading={isSavingNote}
-                  style={styles.presetButton}
-                />
-                {editingNoteId ? (
-                  <TextButton
-                    title="Cancel"
-                    onPress={cancelEditingNote}
-                    accessibilityLabel="Cancel editing note"
-                  />
-                ) : null}
-              </View>
-            </View>
-          </CareCard>
-
-          {/* Invited caregivers skip setup, so nothing else asks for a name.
+                {/* Invited caregivers skip setup, so nothing else asks for a name.
               Kept below the care information. */}
-          {needsName ? (
-            <CareCard icon="person" title="Add your name">
-              <ThemedText type="small" themeColor="textSecondary">
-                Other caregivers see part of your email address next to what you log. Add your name
-                in Settings so they know it was you.
-              </ThemedText>
-              <TextLink href="/settings" title="Go to Settings" />
-            </CareCard>
-          ) : null}
+                {needsName ? (
+                  <CareCard icon="person" title="Add your name">
+                    <ThemedText type="small" themeColor="textSecondary">
+                      Other caregivers see part of your email address next to what you log. Add your
+                      name in Settings so they know it was you.
+                    </ThemedText>
+                    <TextLink href="/settings" title="Go to Settings" />
+                  </CareCard>
+                ) : null}
+              </>
+            }
+          />
 
           <TextLink href="/timeline" title="See all recent activity" />
         </ScrollView>
@@ -867,11 +897,6 @@ const styles = StyleSheet.create({
   },
   safeArea: {
     flex: 1,
-  },
-  content: {
-    ...WebContentColumn,
-    padding: Spacing.three,
-    gap: Spacing.three,
   },
   heroStatusBlock: {
     gap: Spacing.one,

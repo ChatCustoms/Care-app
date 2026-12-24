@@ -12,18 +12,21 @@ export type ChipRowProps<T extends string | number> = {
   options: ChipRowOption<T>[];
   activeKey: T;
   onSelect: (key: T) => void;
+  /** One per line and full width, for a panel beside the content. */
+  isStacked?: boolean;
 };
 
 export function ChipRow<T extends string | number>({
   options,
   activeKey,
   onSelect,
+  isStacked = false,
 }: ChipRowProps<T>) {
   const theme = useTheme();
   const { chipRadius } = useAppearanceStyle();
 
   return (
-    <View style={styles.row}>
+    <View style={isStacked ? styles.stack : styles.row}>
       {options.map((option) => {
         const isActive = option.key === activeKey;
         return (
@@ -35,6 +38,7 @@ export function ChipRow<T extends string | number>({
             {...selectedStateProps(isActive)}
             style={[
               styles.chip,
+              isStacked && styles.chipStacked,
               {
                 borderRadius: chipRadius,
                 backgroundColor: isActive ? theme.tint : theme.surface,
@@ -58,6 +62,9 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: Spacing.two,
   },
+  stack: {
+    gap: Spacing.two,
+  },
   chip: {
     borderWidth: 1,
     minWidth: Spacing.touchTarget,
@@ -65,5 +72,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  chipStacked: {
+    alignItems: 'flex-start',
   },
 });

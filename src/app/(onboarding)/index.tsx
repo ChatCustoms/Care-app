@@ -1,14 +1,11 @@
 import { useState } from 'react';
-import { StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CareCard } from '@/components/care-card';
+import { FormScreen } from '@/components/form-screen';
 import { PrimaryButton } from '@/components/primary-button';
 import { ScreenHeader } from '@/components/screen-header';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Spacing, WebFormColumn } from '@/constants/theme';
 import { useHousehold } from '@/features/households/household-provider';
 
 const DATE_OF_BIRTH_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -58,65 +55,21 @@ export default function OnboardingScreen() {
 
   if (step === 'household') {
     return (
-      <ThemedView style={styles.container}>
-        <SafeAreaView style={styles.safeArea}>
-          <ScreenHeader
-            eyebrow="MaddieLog"
-            title="Create Your Household"
-            subtitle="Give your household a name. You can add other caregivers later."
-          />
-
-          <CareCard>
-            <TextField
-              label="Household name"
-              value={householdName}
-              onChangeText={setHouseholdName}
-            />
-            <TextField
-              label="Your name (optional)"
-              value={yourName}
-              onChangeText={setYourName}
-              maxLength={40}
-              autoCapitalize="words"
-            />
-            {errorMessage ? (
-              <ThemedText type="small" themeColor="statusCritical">
-                {errorMessage}
-              </ThemedText>
-            ) : null}
-            <PrimaryButton
-              title="Continue"
-              onPress={handleCreateHousehold}
-              disabled={householdName.trim().length === 0 || isSubmitting}
-              isLoading={isSubmitting}
-            />
-          </CareCard>
-        </SafeAreaView>
-      </ThemedView>
-    );
-  }
-
-  return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
+      <FormScreen>
         <ScreenHeader
           eyebrow="MaddieLog"
-          title="Add a Care Recipient"
-          subtitle="Who will you be caring for?"
+          title="Create Your Household"
+          subtitle="Give your household a name. You can add other caregivers later."
         />
 
         <CareCard>
+          <TextField label="Household name" value={householdName} onChangeText={setHouseholdName} />
           <TextField
-            label="Name"
-            value={recipientName}
-            onChangeText={setRecipientName}
-            maxLength={60}
-          />
-          <TextField
-            label="Date of birth (YYYY-MM-DD, optional)"
-            value={dateOfBirth}
-            onChangeText={setDateOfBirth}
-            keyboardType="numbers-and-punctuation"
+            label="Your name (optional)"
+            value={yourName}
+            onChangeText={setYourName}
+            maxLength={40}
+            autoCapitalize="words"
           />
           {errorMessage ? (
             <ThemedText type="small" themeColor="statusCritical">
@@ -124,26 +77,49 @@ export default function OnboardingScreen() {
             </ThemedText>
           ) : null}
           <PrimaryButton
-            title="Finish"
-            onPress={handleCreateCareRecipient}
-            disabled={recipientName.trim().length === 0 || isSubmitting}
+            title="Continue"
+            onPress={handleCreateHousehold}
+            disabled={householdName.trim().length === 0 || isSubmitting}
             isLoading={isSubmitting}
           />
         </CareCard>
-      </SafeAreaView>
-    </ThemedView>
+      </FormScreen>
+    );
+  }
+
+  return (
+    <FormScreen>
+      <ScreenHeader
+        eyebrow="MaddieLog"
+        title="Add a Care Recipient"
+        subtitle="Who will you be caring for?"
+      />
+
+      <CareCard>
+        <TextField
+          label="Name"
+          value={recipientName}
+          onChangeText={setRecipientName}
+          maxLength={60}
+        />
+        <TextField
+          label="Date of birth (YYYY-MM-DD, optional)"
+          value={dateOfBirth}
+          onChangeText={setDateOfBirth}
+          keyboardType="numbers-and-punctuation"
+        />
+        {errorMessage ? (
+          <ThemedText type="small" themeColor="statusCritical">
+            {errorMessage}
+          </ThemedText>
+        ) : null}
+        <PrimaryButton
+          title="Finish"
+          onPress={handleCreateCareRecipient}
+          disabled={recipientName.trim().length === 0 || isSubmitting}
+          isLoading={isSubmitting}
+        />
+      </CareCard>
+    </FormScreen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  safeArea: {
-    ...WebFormColumn,
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: Spacing.three,
-    gap: Spacing.three,
-  },
-});
