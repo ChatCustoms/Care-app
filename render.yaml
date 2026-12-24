@@ -1,0 +1,48 @@
+# Hosts the web app on Render as a static site. Reference:
+# https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: care-app
+    runtime: static
+    branch: main
+    buildCommand: npm ci --include=dev && npm run build:web
+    staticPublishPath: ./dist
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_VERSION
+        value: 24.24.0
+      # Render asks for these when the site is first set up. Both are public
+      # values that end up in the browser. Never add a service-role key here.
+      - key: EXPO_PUBLIC_SUPABASE_URL
+        sync: false
+      - key: EXPO_PUBLIC_SUPABASE_ANON_KEY
+        sync: false
+    headers:
+      # Stops other sites from showing the app inside their own page.
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      # These names change whenever their contents do.
+      - path: /_expo/static/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+      - path: /sw.js
+        name: Cache-Control
+        value: no-cache
+      - path: /manifest.json
+        name: Cache-Control
+        value: no-cache
+    # Each page is its own file, so a refresh or an emailed link needs to find
+    # it. Add a line here when adding a page. There is deliberately no catch-all:
+    # it would answer a missing script with a web page.
+    routes:
+      - { type: rewrite, source: /sign-in, destination: /sign-in.html }
+      - { type: rewrite, source: /sign-up, destination: /sign-up.html }
+      - { type: rewrite, source: /forgot-password, destination: /forgot-password.html }
+      - { type: rewrite, source: /reset-password, destination: /reset-password.html }
+      - { type: rewrite, source: /today, destination: /today/index.html }
+      - { type: rewrite, source: /timeline, destination: /timeline/index.html }
+      - { type: rewrite, source: /summary, destination: /summary/index.html }
+      - { type: rewrite, source: /appointments, destination: /appointments/index.html }
+      - { type: rewrite, source: /settings, destination: /settings/index.html }
+      - { type: rewrite, source: /settings/medications, destination: /settings/medications.html }

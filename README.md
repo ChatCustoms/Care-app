@@ -128,6 +128,10 @@ service-role key.
 If the host builds from Git, use `npm run build:web` as the build command,
 `dist` as the output folder, and add both environment variables there.
 
+For **Render**, `render.yaml` already covers all of this. In Render choose **New →
+Blueprint**, pick this repository, and paste in the two values from `.env.local`
+when asked. Every push to `main` then redeploys the site.
+
 Then, in the Supabase dashboard under **Authentication → URL Configuration**,
 set the **Site URL** to the deployed address. Sign-up confirmation emails link
 there, and the web app signs the person in when they arrive. Password-reset
