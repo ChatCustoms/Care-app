@@ -199,6 +199,9 @@ supabase/
 - `src/hooks/use-layout.ts` decides navigation (bottom bar, rail or sidebar) and
   how many columns fit, from the available width. Lay out groups of cards with
   `CardColumns`, and screens that are only a form with `FormScreen`.
+- Profile photos (`src/features/profilePhotos/`) are private: files sit in the
+  `profile-photos` Storage bucket and are shown through links that expire after an
+  hour. Never make that bucket public or log those links.
 - A dashed outline always means "nothing on record"; a solid status pill means
   someone is needed now.
 

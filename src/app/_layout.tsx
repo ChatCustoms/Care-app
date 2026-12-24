@@ -7,6 +7,7 @@ import { DocumentTitle } from '@/components/document-title';
 import { LoadFailed } from '@/components/load-failed';
 import { SessionProvider, useSession } from '@/features/auth/session-provider';
 import { HouseholdProvider, useHousehold } from '@/features/households/household-provider';
+import { PhotoUrlsProvider } from '@/features/profilePhotos/photo-urls-provider';
 import { ThemeProvider, useThemeContext } from '@/features/theme/theme-provider';
 import { useSyncDocumentTheme } from '@/features/theme/use-sync-document-theme';
 
@@ -60,7 +61,9 @@ export default function RootLayout() {
       <DocumentTitle />
       <SessionProvider>
         <HouseholdProvider>
-          <RootNavigator />
+          <PhotoUrlsProvider>
+            <RootNavigator />
+          </PhotoUrlsProvider>
         </HouseholdProvider>
       </SessionProvider>
     </ThemeProvider>

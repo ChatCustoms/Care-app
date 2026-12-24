@@ -1,17 +1,17 @@
 import { Image } from 'expo-image';
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { useTheme } from '@/hooks/use-theme';
 
-// UI-layer only, deliberately: accepts an optional `uri` so a future
-// milestone can wire a real care_recipients.avatar_url column through this
-// same prop without touching this component. No upload flow, no schema
-// change here — falls back to initials on a tinted circle.
 export type AvatarProps = {
   uri?: string | null;
   name: string;
   size?: number;
+  onError?: () => void;
+  /** Hides it from screen readers, for when the name is right beside it. */
+  isDecorative?: boolean;
 };
 
 function getInitials(name: string): string {
@@ -23,43 +23,50 @@ function getInitials(name: string): string {
   return (first + last).toUpperCase();
 }
 
-export function Avatar({ uri, name, size = 48 }: AvatarProps) {
+// Initials on a tinted circle, with the photo drawn over them. They show until
+// it has loaded, and again if it can't.
+export function Avatar({ uri, name, size = 48, onError, isDecorative = false }: AvatarProps) {
   const theme = useTheme();
-  const containerStyle = {
-    width: size,
-    height: size,
-    borderRadius: size / 2,
-  };
-
-  if (uri) {
-    return (
-      <Image
-        source={{ uri }}
-        style={[styles.image, containerStyle]}
-        accessibilityLabel={`${name}'s photo`}
-      />
-    );
-  }
+  const [failedUri, setFailedUri] = useState<string | null>(null);
+  const hasPhoto = Boolean(uri) && uri !== failedUri;
 
   return (
     <View
-      style={[styles.fallback, containerStyle, { backgroundColor: theme.tint }]}
-      accessible
-      accessibilityLabel={`${name}'s avatar`}
+      style={[
+        styles.circle,
+        { width: size, height: size, borderRadius: size / 2, backgroundColor: theme.tint },
+      ]}
+      {...(isDecorative
+        ? { 'aria-hidden': true }
+        : {
+            accessible: true,
+            accessibilityLabel: hasPhoto ? `${name}'s photo` : `${name}'s avatar`,
+          })}
     >
       <ThemedText type="smallBold" style={{ fontSize: size * 0.38, color: theme.tintText }}>
         {getInitials(name)}
       </ThemedText>
+      {uri && hasPhoto ? (
+        <Image
+          source={{ uri }}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          // Photos are private: keep no copy in the phone's storage.
+          cachePolicy="memory"
+          onError={() => {
+            setFailedUri(uri);
+            onError?.();
+          }}
+        />
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  image: {
-    backgroundColor: 'transparent',
-  },
-  fallback: {
+  circle: {
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
 });

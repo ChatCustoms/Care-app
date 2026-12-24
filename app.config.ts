@@ -65,6 +65,15 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     withoutPushEntitlement as unknown as string,
     'expo-notifications',
     '@bacons/apple-targets',
+    [
+      'expo-image-picker',
+      {
+        photosPermission: 'MaddieLog uses the photo you choose as your profile photo.',
+        // Photos come from the library only.
+        cameraPermission: false,
+        microphonePermission: false,
+      },
+    ],
     './modules/expo-widget-module/app.plugin.js',
     [
       'expo-splash-screen',

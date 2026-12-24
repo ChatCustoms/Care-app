@@ -21,6 +21,7 @@ type HouseholdMemberRow = {
   status: string;
   created_at: string;
   display_name: string | null;
+  photo_path: string | null;
 };
 
 type CareRecipientRow = {
@@ -71,6 +72,8 @@ type HouseholdCaregiverRow = {
   joined_at: string;
   /** Missing until 0009_names.sql has been applied. */
   display_name?: string | null;
+  /** Missing until 0010_profile_photos.sql has been applied. */
+  photo_path?: string | null;
 };
 
 type DiaperRow = {
@@ -340,6 +343,10 @@ export type Database = {
       };
       set_my_display_name: {
         Args: { target_household_id: string; new_name: string };
+        Returns: undefined;
+      };
+      set_my_photo: {
+        Args: { target_household_id: string; new_photo_path: string | null };
         Returns: undefined;
       };
       rename_care_recipient: {
