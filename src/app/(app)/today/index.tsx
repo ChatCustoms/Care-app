@@ -46,6 +46,7 @@ import {
   MedicationEvent,
 } from '@/features/medications/api';
 import { computeTodaysDoseSlots, DoseSlot, DoseSlotStatus } from '@/features/medications/logic';
+import { EditableRecord, RecordEditor } from '@/features/records/record-editor';
 import { useAppearanceStyle, useTheme } from '@/hooks/use-theme';
 import { formatDayAndTime, formatDuration, formatTime, formatTimeAgo } from '@/lib/dates/format';
 import { supabase } from '@/lib/supabase/client';
@@ -136,6 +137,7 @@ export default function TodayScreen() {
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [isSavingNote, setIsSavingNote] = useState(false);
   const [noteErrorMessage, setNoteErrorMessage] = useState<string | null>(null);
+  const [editingRecord, setEditingRecord] = useState<EditableRecord | null>(null);
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
@@ -229,7 +231,7 @@ export default function TodayScreen() {
       .on(
         'postgres_changes',
         {
-          event: 'INSERT',
+          event: '*',
           schema: 'public',
           table: 'feeds',
           filter: `care_recipient_id=eq.${careRecipient.id}`,
@@ -249,7 +251,7 @@ export default function TodayScreen() {
       .on(
         'postgres_changes',
         {
-          event: 'INSERT',
+          event: '*',
           schema: 'public',
           table: 'diapers',
           filter: `care_recipient_id=eq.${careRecipient.id}`,
@@ -272,7 +274,7 @@ export default function TodayScreen() {
         // household (verified in Milestone 5), so an unfiltered
         // subscription here is still correctly scoped, not a broad listen.
         'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'medication_events' },
+        { event: '*', schema: 'public', table: 'medication_events' },
         () => refetch()
       )
       .on(
@@ -425,6 +427,19 @@ export default function TodayScreen() {
     }
   };
 
+  const isMine = (record: { created_by: string }) => session?.user?.id === record.created_by;
+  const recordEditor = editingRecord ? (
+    <RecordEditor
+      key={editingRecord.record.id}
+      target={editingRecord}
+      onChanged={() => {
+        setEditingRecord(null);
+        refetch();
+      }}
+      onCancel={() => setEditingRecord(null)}
+    />
+  ) : null;
+
   // The latest note is always shown in full below, so it isn't repeated here.
   const otherImportantNotes = importantNotes
     .filter((note) => note.id !== latestNote?.id)
@@ -479,12 +494,24 @@ export default function TodayScreen() {
               <EmptyState title="Log your first feed to start tracking." />
             )}
 
-            {latestFeed ? (
-              <ThemedText type="small" themeColor="textSecondary">
-                Last recorded feed: {latestFeed.amount} {latestFeed.unit} ·{' '}
-                {formatTimeAgo(new Date(latestFeed.fed_at), now)}
-                {recordedBy(latestFeed.created_by)}
-              </ThemedText>
+            {editingRecord?.type === 'feed' ? (
+              recordEditor
+            ) : latestFeed ? (
+              <View style={styles.recordRow}>
+                <ThemedText type="small" themeColor="textSecondary" style={styles.recordText}>
+                  Last recorded feed: {latestFeed.amount} {latestFeed.unit} ·{' '}
+                  {formatTimeAgo(new Date(latestFeed.fed_at), now)}
+                  {recordedBy(latestFeed.created_by)}
+                  {latestFeed.edited_at ? ' · Edited' : ''}
+                </ThemedText>
+                {isMine(latestFeed) ? (
+                  <TextButton
+                    title="Edit"
+                    accessibilityLabel="Edit last recorded feed"
+                    onPress={() => setEditingRecord({ type: 'feed', record: latestFeed })}
+                  />
+                ) : null}
+              </View>
             ) : null}
 
             {errorMessage ? (
@@ -514,12 +541,24 @@ export default function TodayScreen() {
           </CareCard>
 
           <CareCard category="diaper" title="Diapers">
-            {isLoading ? null : latestDiaper ? (
-              <ThemedText type="small" themeColor="textSecondary">
-                Last recorded change: {DIAPER_TYPE_LABEL[latestDiaper.type as DiaperType]} ·{' '}
-                {formatTimeAgo(new Date(latestDiaper.changed_at), now)}
-                {recordedBy(latestDiaper.created_by)}
-              </ThemedText>
+            {isLoading ? null : editingRecord?.type === 'diaper' ? (
+              recordEditor
+            ) : latestDiaper ? (
+              <View style={styles.recordRow}>
+                <ThemedText type="small" themeColor="textSecondary" style={styles.recordText}>
+                  Last recorded change: {DIAPER_TYPE_LABEL[latestDiaper.type as DiaperType]} ·{' '}
+                  {formatTimeAgo(new Date(latestDiaper.changed_at), now)}
+                  {recordedBy(latestDiaper.created_by)}
+                  {latestDiaper.edited_at ? ' · Edited' : ''}
+                </ThemedText>
+                {isMine(latestDiaper) ? (
+                  <TextButton
+                    title="Edit"
+                    accessibilityLabel="Edit last recorded diaper change"
+                    onPress={() => setEditingRecord({ type: 'diaper', record: latestDiaper })}
+                  />
+                ) : null}
+              </View>
             ) : (
               <EmptyState title="No diaper changes recorded yet." />
             )}
@@ -578,20 +617,30 @@ export default function TodayScreen() {
                   </ThemedText>
                 ) : null}
 
-                {slots.map((slot) =>
-                  slot.event ? (
-                    <View key={slot.scheduledFor.getTime()} style={styles.recordedDose}>
+                {slots.map(({ scheduledFor, status: slotStatus, event }) =>
+                  !event ? null : editingRecord?.record.id === event.id ? (
+                    <View key={scheduledFor.getTime()}>{recordEditor}</View>
+                  ) : (
+                    <View key={scheduledFor.getTime()} style={styles.recordRow}>
                       <StatusPill
-                        kind={DOSE_STATUS_KIND[slot.status]}
-                        label={DOSE_STATUS_LABEL[slot.status]}
+                        kind={DOSE_STATUS_KIND[slotStatus]}
+                        label={DOSE_STATUS_LABEL[slotStatus]}
                       />
-                      <ThemedText type="small" themeColor="textSecondary" style={styles.doseText}>
-                        {formatTime(slot.scheduledFor)} dose, recorded{' '}
-                        {formatTime(new Date(slot.event.given_at))}
-                        {recordedBy(slot.event.created_by)}
+                      <ThemedText type="small" themeColor="textSecondary" style={styles.recordText}>
+                        {formatTime(scheduledFor)} dose, recorded{' '}
+                        {formatTime(new Date(event.given_at))}
+                        {recordedBy(event.created_by)}
+                        {event.edited_at ? ' · Edited' : ''}
                       </ThemedText>
+                      {isMine(event) ? (
+                        <TextButton
+                          title="Edit"
+                          accessibilityLabel={`Edit ${formatTime(scheduledFor)} ${medication.name} dose`}
+                          onPress={() => setEditingRecord({ type: 'medication', record: event })}
+                        />
+                      ) : null}
                     </View>
-                  ) : null
+                  )
                 )}
 
                 {openDoseSlots(slots).map((slot) => {
@@ -651,12 +700,31 @@ export default function TodayScreen() {
                     <ThemedText type="default" style={styles.itemTitle}>
                       {medication.name} · {medication.dosage}
                     </ThemedText>
-                    <ThemedText type="small" themeColor="textSecondary">
-                      As needed ·{' '}
-                      {lastGiven
-                        ? `last recorded ${formatTimeAgo(new Date(lastGiven.given_at), now)}${recordedBy(lastGiven.created_by)}`
-                        : 'none recorded in the last 24 hours'}
-                    </ThemedText>
+                    {lastGiven && editingRecord?.record.id === lastGiven.id ? (
+                      recordEditor
+                    ) : (
+                      <View style={styles.recordRow}>
+                        <ThemedText
+                          type="small"
+                          themeColor="textSecondary"
+                          style={styles.recordText}
+                        >
+                          As needed ·{' '}
+                          {lastGiven
+                            ? `last recorded ${formatTimeAgo(new Date(lastGiven.given_at), now)}${recordedBy(lastGiven.created_by)}${lastGiven.edited_at ? ' · Edited' : ''}`
+                            : 'none recorded in the last 24 hours'}
+                        </ThemedText>
+                        {lastGiven && isMine(lastGiven) ? (
+                          <TextButton
+                            title="Edit"
+                            accessibilityLabel={`Edit last ${medication.name} dose`}
+                            onPress={() =>
+                              setEditingRecord({ type: 'medication', record: lastGiven })
+                            }
+                          />
+                        ) : null}
+                      </View>
+                    )}
                     <PrimaryButton
                       title="Log now"
                       variant="secondary"
@@ -796,12 +864,12 @@ const styles = StyleSheet.create({
   medicationRow: {
     gap: Spacing.two,
   },
-  recordedDose: {
+  recordRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
   },
-  doseText: {
+  recordText: {
     flex: 1,
   },
   doseRow: {

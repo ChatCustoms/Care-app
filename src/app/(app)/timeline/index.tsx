@@ -11,10 +11,11 @@ import { LoadError } from '@/components/load-error';
 import { PrimaryButton } from '@/components/primary-button';
 import { ScreenHeader } from '@/components/screen-header';
 import { StatusPill } from '@/components/status-pill';
-import { TextLink } from '@/components/text-button';
+import { TextButton, TextLink } from '@/components/text-button';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing, WebContentColumn } from '@/constants/theme';
+import { useSession } from '@/features/auth/session-provider';
 import { fetchCareNotesSince } from '@/features/careNotes/api';
 import { fetchDiapersSince } from '@/features/diapers/api';
 import { DIAPER_TYPE_LABEL } from '@/features/diapers/logic';
@@ -26,6 +27,7 @@ import {
   fetchMedicationEventsSince,
   Medication,
 } from '@/features/medications/api';
+import { EditableRecord, RecordEditor } from '@/features/records/record-editor';
 import { EarlierActivity, fetchEarlierActivity } from '@/features/timeline/api';
 import {
   buildTimeline,
@@ -89,8 +91,35 @@ function entryAuthorId(entry: TimelineEntry): string {
   }
 }
 
-function EntryRow({ entry, isLast }: { entry: TimelineEntry; isLast: boolean }) {
+// Notes are edited where they are written, on Today.
+function toEditable(entry: TimelineEntry): EditableRecord | null {
+  switch (entry.type) {
+    case 'feed':
+      return { type: 'feed', record: entry.feed };
+    case 'diaper':
+      return { type: 'diaper', record: entry.diaper };
+    case 'medication':
+      return { type: 'medication', record: entry.event };
+    case 'note':
+      return null;
+  }
+}
+
+function EntryRow({
+  entry,
+  isLast,
+  onChanged,
+}: {
+  entry: TimelineEntry;
+  isLast: boolean;
+  onChanged: () => void;
+}) {
   const theme = useTheme();
+  const { session } = useSession();
+  const [isEditing, setIsEditing] = useState(false);
+  const editable = toEditable(entry);
+  const isEdited = Boolean(editable?.record.edited_at);
+  const canEdit = editable !== null && session?.user?.id === entryAuthorId(entry);
   const recordedBy = useRecordedBy();
   // The time shown is when the dose was logged, which can be well after it
   // was due, so say which dose the record is for.
@@ -102,6 +131,10 @@ function EntryRow({ entry, isLast }: { entry: TimelineEntry; isLast: boolean }) 
     entry.type === 'medication'
       ? (entry.event.status as Exclude<MedicationEventStatus, 'missed'>)
       : null;
+
+  // Once someone has corrected the time, it says when it happened rather than
+  // when it was recorded. A scheduled dose's time can't be changed.
+  const timePrefix = isEdited && !dose ? '' : 'Recorded ';
 
   return (
     <View style={styles.entryRow}>
@@ -120,10 +153,30 @@ function EntryRow({ entry, isLast }: { entry: TimelineEntry; isLast: boolean }) 
           />
         ) : null}
         <ThemedText type="small" themeColor="textSecondary">
-          {dose}Recorded {formatTime(entry.timestamp)}
+          {dose}
+          {timePrefix}
+          {formatTime(entry.timestamp)}
           {recordedBy(entryAuthorId(entry))}
+          {isEdited ? ' · Edited' : ''}
         </ThemedText>
+        {isEditing && editable ? (
+          <RecordEditor
+            target={editable}
+            onChanged={() => {
+              setIsEditing(false);
+              onChanged();
+            }}
+            onCancel={() => setIsEditing(false)}
+          />
+        ) : null}
       </View>
+      {canEdit && !isEditing ? (
+        <TextButton
+          title="Edit"
+          accessibilityLabel={`Edit ${entryTitle(entry)}, ${formatTime(entry.timestamp)}`}
+          onPress={() => setIsEditing(true)}
+        />
+      ) : null}
     </View>
   );
 }
@@ -257,6 +310,7 @@ export default function TimelineScreen() {
                       key={`${entry.type}-${entry.id}`}
                       entry={entry}
                       isLast={index === group.entries.length - 1}
+                      onChanged={() => refetch(windowDays)}
                     />
                   ))}
                 </View>

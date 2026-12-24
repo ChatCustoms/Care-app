@@ -52,6 +52,7 @@ export async function fetchMedicationEventsSince(
     .from('medication_events')
     .select('*')
     .in('medication_id', medicationIds)
+    .is('removed_at', null)
     .gte('given_at', since.toISOString())
     .order('given_at', { ascending: false });
 
@@ -131,4 +132,29 @@ export async function logMedicationEvent(
     .single();
 
   return { data, error };
+}
+
+export async function updateMedicationEvent(
+  id: string,
+  status: LoggableMedicationEventStatus,
+  givenAt: Date
+): Promise<{ error: PostgrestError | null }> {
+  const { error } = await supabase
+    .from('medication_events')
+    .update({ status, given_at: givenAt.toISOString() })
+    .eq('id', id)
+    .select('id')
+    .single();
+  return { error };
+}
+
+/** Hides the record. The database sets the real time of removal. */
+export async function removeMedicationEvent(id: string): Promise<{ error: PostgrestError | null }> {
+  const { error } = await supabase
+    .from('medication_events')
+    .update({ removed_at: new Date().toISOString() })
+    .eq('id', id)
+    .select('id')
+    .single();
+  return { error };
 }

@@ -76,7 +76,7 @@ export function useSyncWidgetStorage() {
       .on(
         'postgres_changes',
         {
-          event: 'INSERT',
+          event: '*',
           schema: 'public',
           table: 'feeds',
           filter: `care_recipient_id=eq.${careRecipient.id}`,
@@ -97,7 +97,7 @@ export function useSyncWidgetStorage() {
         // medication_events has no care_recipient_id column — RLS already
         // scopes delivered rows to the caller's own household.
         'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'medication_events' },
+        { event: '*', schema: 'public', table: 'medication_events' },
         () => refetch()
       )
       .subscribe();

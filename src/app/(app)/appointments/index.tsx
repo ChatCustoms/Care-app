@@ -10,11 +10,7 @@ import {
   fetchAppointments,
   updateAppointment,
 } from '@/features/appointments/api';
-import {
-  combineDateAndTime,
-  describePastStatus,
-  groupAppointments,
-} from '@/features/appointments/logic';
+import { describePastStatus, groupAppointments } from '@/features/appointments/logic';
 import { CareCard } from '@/components/care-card';
 import { ChipRow } from '@/components/chip-row';
 import { EmptyState } from '@/components/empty-state';
@@ -30,6 +26,7 @@ import { Spacing, WebContentColumn } from '@/constants/theme';
 import { useHousehold } from '@/features/households/household-provider';
 import { useAppearanceStyle, useTheme } from '@/hooks/use-theme';
 import { formatDayAndTime } from '@/lib/dates/format';
+import { combineDateAndTime, dateInputValue, timeInputValue } from '@/lib/dates/input';
 import { AppointmentStatus } from '@/types';
 
 const STATUS_OPTIONS: { key: AppointmentStatus; label: string }[] = [
@@ -45,18 +42,6 @@ const PAST_STATUS_KIND: Record<AppointmentStatus, StatusPillKind> = {
   completed: 'recorded',
   cancelled: 'skipped',
 };
-
-function pad(n: number): string {
-  return String(n).padStart(2, '0');
-}
-
-function dateInputValue(date: Date): string {
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
-
-function timeInputValue(date: Date): string {
-  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
 
 // A quick visual anchor for scanning. The full date is written out beside it,
 // so this is hidden from screen readers.

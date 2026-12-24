@@ -190,8 +190,8 @@ job to send them. That is the same server-side step described under
 **What the limitation is:**
 Brightness, appearance style (Neutral, Masculine, Feminine) and colors are saved
 on the device, not the account. Someone who uses a phone and a browser sets each
-one separately, and clearing browser data resets them. Home screen widgets keep
-their own colors and don't follow the style.
+one separately, and clearing browser data resets them. Home screen widgets
+pick up the colors, but not the style's shapes or typeface.
 
 **Why it is acceptable for the MVP:**
 The app has no per-user profile table. Saving locally needs no migration, works
@@ -233,43 +233,31 @@ architecture rather than a rewrite.
 
 ---
 
-## No Editing or Deleting Logged Feeds, Diaper Changes, or Medication Doses
+## Correcting Logged Records
 
-**What the limitation is:**
-A feed, diaper change, or medication dose event, once logged (including a
-mis-tap — e.g. logging "8 oz" instead of "4 oz", "Wet" instead of "Dirty",
-or "Skip" instead of "Given"), cannot be edited or deleted in-app. There is
-no update or delete RLS policy on the `feeds`, `diapers`, or
-`medication_events` tables.
+**What works:**
+Whoever logged a feed, diaper change, or dose can edit or remove it, from Today
+(the latest one) or Timeline (any of them). Edited records say "Edited".
+Requires `supabase/migrations/0008_correct_logged_records.sql`.
 
-For medications specifically, there is also deliberately no unique
-constraint on `(medication_id, scheduled_for)` in `medication_events` — a
-corrective re-log for the same dose slot is a new row, not an edit. The
-most-recently-created event per slot is treated as authoritative (see
-`computeTodaysDoseSlots` in `src/features/medications/logic.ts`), so both
-the mistake and the correction remain in the audit trail.
+**What the limitations are:**
+- Only the person who logged a record can correct it, enforced by row-level
+  security. Another caregiver who spots a mistake has to ask them.
+- A scheduled dose can be switched between Given and Skipped, or removed, but its
+  time can't be changed. Records are matched to dose slots by day, so moving one
+  could make a dose that was given look unrecorded.
+- Removing hides the record (`removed_at`) rather than deleting it. There is no
+  screen to view or restore removed records, and the original values of an
+  edited record are not kept.
+- App versions from before this feature still show removed records.
 
-**Why it is acceptable for MVP:**
-No edit UI exists yet, and a default-deny policy is safer than granting a
-write surface for a feature that doesn't exist and can't be exercised or
-tested. A mis-logged feed skews the next-feed countdown until the next real
-feed is logged; a mis-logged diaper change only affects the "last changed"
-display; a mis-logged medication dose can be corrected by re-logging the
-same slot. None lose or corrupt other data.
+`medication_events` still has no unique constraint on `(medication_id,
+scheduled_for)`: if a slot has several records, the most recently created one
+that hasn't been removed counts (see `computeTodaysDoseSlots`).
 
-**Future path:**
-Add an update/delete policy (scoped the same way as `feed_presets`, via
-`is_household_member`) alongside an edit/delete UI on the Today or Timeline
-screen, once that's a real, prioritized need.
-
-**Deliberate exception — `care_notes` (Milestone 8):** unlike every log
-table above, `care_notes` does support edit/delete, scoped to the note's
-own author (`created_by = auth.uid()`, not just household membership).
-Free-text content is more prone to typos than picking a preset amount or
-type, and a note's content is entirely the author's own words rather than
-a shared structured value like a feed amount — editing your own note is a
-different, lower-risk surface than editing a shared log entry, so it was
-built now rather than deferred.
+**Release order:**
+Apply the migration before releasing the app code. Without the new columns, care
+records fail to load. Pushing to `main` releases the web app.
 
 ---
 
